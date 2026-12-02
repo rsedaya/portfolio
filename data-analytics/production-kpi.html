@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Production KPI: where is output being lost? | Robin Sedaya, Data Analyst</title>
+<meta name="description" content="Data analytics case study: production KPI dashboard, SQL data cleaning, hypothesis testing and decisions for a 4-line factory.">
+<meta name="author" content="Robin Cornelio Sedaya">
+<link rel="icon" href="../profile.png">
+<script>(function(){var t=null;try{t=localStorage.getItem('theme');}catch(e){}if(!t)t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+<link rel="stylesheet" href="assets/da.css">
+</head>
+<body>
+<header>
+  <div class="bar glass">
+    <a class="logo" href="../index.html#analytics" aria-label="Back to Robin Sedaya's portfolio">RCS</a>
+    <nav aria-label="Case study">
+      <a class="key" href="../index.html#analytics">← All projects</a>
+      <a class="key" href="#analyze">Dashboard</a>
+      <a class="key" href="#hypotheses">Hypotheses</a>
+      <a class="key" href="#act">Decision</a>
+      <a class="key" href="#downloads">Downloads</a>
+    </nav>
+    <button class="theme-toggle key" id="themeToggle" aria-label="Toggle light and dark theme">
+      <svg class="icon-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">Case study 01 · Manufacturing · SQL + Excel</p>
+    <h1>Production KPI: where is output being lost?</h1>
+    <p class="lead">A 4-line factory missed its output plan in several months between June and November 2026. The operations manager needs to know <b>where output is lost, why, and what to fix first</b>, with numbers that can be trusted.</p>
+    <p class="sample-flag">Sample project built on simulated data. No real company data is used.</p>
+    <div class="bluf glass">
+      <h2>The decision, up front</h2>
+      <p class="answer">Plan attainment is on target overall (96.3%), but schedule adherence (68.8%) and yield (97.95%) are below target. Fix supply, Line 3 maintenance and the night-shift pace. Don't add night inspectors.</p>
+      <ul><li>July lost about <b>7,903 units</b> to material shortages, which is a supplier issue (H1).</li><li>Line 3's mold overhaul lifted attainment from 91.1% to 97.7%. Make it preventive maintenance (H2).</li><li>Night shift runs 1.8 pts slower but has the <b>same quality</b>, so the proposal for extra inspectors is rejected (H3, H4).</li><li>Line 2's process change raised yield 3.1 pts. Copy it to Line 3 (H5).</li></ul>
+    </div>
+    <ol class="stepper" aria-label="Analysis steps"><li><a class="key" href="#ask"><span class="n">1</span>Ask</a></li><li><a class="key" href="#prepare"><span class="n">2</span>Prepare</a></li><li><a class="key" href="#process"><span class="n">3</span>Process</a></li><li><a class="key" href="#analyze"><span class="n">4</span>Analyze</a></li><li><a class="key" href="#report"><span class="n">5</span>Share</a></li><li><a class="key" href="#act"><span class="n">6</span>Act</a></li><li><a class="key" href="#validate"><span class="n">7</span>Validate</a></li></ol>
+  </section>
+
+  <section id="ask">
+    <div class="sec-head"><span class="num">STEP 1</span><h2>Ask: the business question</h2></div>
+    <p class="sec-intro">Before touching data: who needs the answer, what decision it supports, and how success is measured.</p>
+    <div class="grid-3">
+      <div class="card glass"><h3>Stakeholder</h3><p>Operations Manager, plus the line supervisors and Purchasing.</p></div>
+      <div class="card glass"><h3>Business question</h3><p>Where are we losing output against plan, and why?</p></div>
+      <div class="card glass"><h3>Decision to support</h3><p>Which fixes to fund first in Q1 2027, and which proposals to reject.</p></div>
+    </div>
+    <h3 class="sub">KPIs and targets</h3>
+    <div class="tbl-wrap"><table><thead><tr><th>KPI</th><th>Formula</th><th>Target</th><th>KPI owner</th><th>Why it matters</th></tr></thead><tbody><tr><td><b>Plan attainment</b></td><td>Actual qty ÷ Planned qty</td><td>≥ 95%</td><td>Production Manager</td><td>Are we producing what we promised customers?</td></tr><tr><td><b>Yield (first-pass)</b></td><td>Good qty ÷ Actual qty</td><td>≥ 98%</td><td>Quality Lead</td><td>Every reject is paid-for material and machine time thrown away.</td></tr><tr><td><b>Downtime %</b></td><td>Downtime min ÷ (shifts × 480 min)</td><td>≤ 4%</td><td>Maintenance Supervisor</td><td>Lost machine time is the biggest controllable driver of missed plan.</td></tr><tr><td><b>Schedule adherence</b></td><td>Shifts with actual ≥ 95% of plan ÷ all shifts</td><td>≥ 85%</td><td>Production Planner</td><td>Shows if the plan is reliable shift by shift, not only on average.</td></tr><tr><td><b>Good output</b></td><td>Sum of good qty</td><td>Tracked (no target)</td><td>Production Manager</td><td>The volume that can actually ship.</td></tr></tbody></table></div>
+  </section>
+
+  <section id="prepare">
+    <div class="sec-head"><span class="num">STEP 2</span><h2>Prepare: access the data with SQL</h2></div>
+    <p class="sec-intro">Shift reports are stored in a SQLite database (one row per line, per shift, per day). The data was pulled with SQL and nothing was copied by hand.</p>
+    <div class="grid-2">
+      <div>
+        <dl class="kv card glass">
+          <dt>Source</dt><dd>Production database, table production_raw</dd>
+          <dt>Period</dt><dd>1 Jun – 28 Nov 2026 (Mon–Sat)</dd>
+          <dt>Grain</dt><dd>1 row = 1 line × 1 shift × 1 day</dd>
+          <dt>Raw rows</dt><dd>1,266</dd>
+        </dl>
+        <h3 class="sub">Extraction query</h3>
+        <pre class="sql"><code><span class="kw">SELECT</span> date, line, shift, product,
+       planned_qty, actual_qty, good_qty, reject_qty,
+       downtime_min, dt_breakdown, dt_shortage,
+       dt_changeover, dt_quality, dt_manpower
+<span class="kw">FROM</span> production_raw
+<span class="kw">WHERE</span> date <span class="kw">BETWEEN</span> <span class="str">'2026-06-01'</span> <span class="kw">AND</span> <span class="str">'2026-11-28'</span>
+   <span class="kw">OR</span> date <span class="kw">LIKE</span> <span class="str">'%/%/2026'</span>;  <span class="cm">-- some rows use MM/DD/YYYY</span></code></pre>
+      </div>
+      <div><div class="tbl-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody><tr><td><code>date</code></td><td>TEXT</td><td>Production date</td></tr><tr><td><code>line</code></td><td>TEXT</td><td>Line 1–4 (Assembly, Winding, Molding, Packing)</td></tr><tr><td><code>shift</code></td><td>TEXT</td><td>Day or Night, 480 min each</td></tr><tr><td><code>product</code></td><td>TEXT</td><td>Product code run on the shift</td></tr><tr><td><code>planned_qty</code></td><td>INTEGER</td><td>Units planned for the shift</td></tr><tr><td><code>actual_qty</code></td><td>INTEGER</td><td>Units produced</td></tr><tr><td><code>good_qty / reject_qty</code></td><td>INTEGER</td><td>Units passed / failed inspection</td></tr><tr><td><code>downtime_min</code></td><td>INTEGER</td><td>Total minutes the line was stopped</td></tr><tr><td><code>dt_* (5 columns)</code></td><td>INTEGER</td><td>Downtime minutes by reason code</td></tr></tbody></table></div></div>
+    </div>
+  </section>
+
+  <section id="process">
+    <div class="sec-head"><span class="num">STEP 3</span><h2>Process: clean and check the data</h2></div>
+    <p class="sec-intro">The raw export had 6 types of problems. Each one was fixed in SQL, and nothing was edited by hand, so the cleaning can be repeated on next month's data. <b>1,266 raw rows → 1,248 clean rows.</b></p>
+    <div class="tbl-wrap"><table><thead><tr><th>Issue found</th><th class="num">Rows affected</th><th>Fix applied</th></tr></thead><tbody><tr><td>Dates in MM/DD/YYYY format instead of YYYY-MM-DD</td><td class="num">20</td><td>Converted to ISO dates with substr() so months group correctly</td></tr><tr><td>Line names typed inconsistently (e.g. &#x27;L3 Molding&#x27;, &#x27;LINE 3-MOLDING &#x27;)</td><td class="num">45</td><td>Mapped to the 4 official line names using the line number</td></tr><tr><td>Shift labels with mixed case or trailing spaces (&#x27;DAY &#x27;, &#x27;night&#x27;)</td><td class="num">30</td><td>TRIM + UPPER, then mapped to &#x27;Day&#x27; / &#x27;Night&#x27;</td></tr><tr><td>Actual output missing (blank)</td><td class="num">8</td><td>Rebuilt as good qty + reject qty (both counted at the line)</td></tr><tr><td>Sunday maintenance entries with zero plan</td><td class="num">6</td><td>Excluded: not production shifts (planned_qty = 0)</td></tr><tr><td>Shift reports entered twice</td><td class="num">12</td><td>Kept first copy per date + line + shift with ROW_NUMBER()</td></tr></tbody></table></div>
+    <details class="data-table"><summary>Show the cleaning SQL</summary><pre class="sql"><code><span class="cm">-- Step 3: build the clean table from the raw export. Every fix is a rule, so it can run again next month.</span>
+<span class="kw">DROP TABLE IF EXISTS</span> production;
+<span class="kw">CREATE TABLE</span> production <span class="kw">AS</span>
+<span class="kw">WITH</span> standardized <span class="kw">AS</span> (
+  <span class="kw">SELECT</span>
+    rowid <span class="kw">AS</span> raw_row,
+    <span class="cm">-- 1. dates: 20 rows came in as MM/DD/YYYY, convert to ISO YYYY-MM-DD</span>
+    <span class="kw">CASE</span> <span class="kw">WHEN</span> date <span class="kw">LIKE</span> <span class="str">'__/__/____'</span>
+         <span class="kw">THEN</span> <span class="kw">substr</span>(date, 7, 4) || <span class="str">'-'</span> || <span class="kw">substr</span>(date, 1, 2) || <span class="str">'-'</span> || <span class="kw">substr</span>(date, 4, 2)
+         <span class="kw">ELSE</span> date <span class="kw">END</span> <span class="kw">AS</span> date,
+    <span class="cm">-- 2. line names typed 4 different ways, map on the line number</span>
+    <span class="kw">CASE</span> <span class="kw">WHEN</span> line <span class="kw">LIKE</span> <span class="str">'%1%'</span> <span class="kw">THEN</span> <span class="str">'Line 1 - Assembly'</span>
+         <span class="kw">WHEN</span> line <span class="kw">LIKE</span> <span class="str">'%2%'</span> <span class="kw">THEN</span> <span class="str">'Line 2 - Winding'</span>
+         <span class="kw">WHEN</span> line <span class="kw">LIKE</span> <span class="str">'%3%'</span> <span class="kw">THEN</span> <span class="str">'Line 3 - Molding'</span>
+         <span class="kw">WHEN</span> line <span class="kw">LIKE</span> <span class="str">'%4%'</span> <span class="kw">THEN</span> <span class="str">'Line 4 - Packing'</span> <span class="kw">END</span> <span class="kw">AS</span> line,
+    <span class="cm">-- 3. shift labels with mixed case and trailing spaces</span>
+    <span class="kw">CASE</span> <span class="kw">UPPER</span>(<span class="kw">TRIM</span>(shift)) <span class="kw">WHEN</span> <span class="str">'DAY'</span> <span class="kw">THEN</span> <span class="str">'Day'</span> <span class="kw">WHEN</span> <span class="str">'NIGHT'</span> <span class="kw">THEN</span> <span class="str">'Night'</span> <span class="kw">END</span> <span class="kw">AS</span> shift,
+    <span class="kw">TRIM</span>(product) <span class="kw">AS</span> product,
+    planned_qty,
+    <span class="cm">-- 4. missing actual output: rebuild it from good + reject (both are counted at the line)</span>
+    <span class="kw">COALESCE</span>(actual_qty, good_qty + reject_qty) <span class="kw">AS</span> actual_qty,
+    good_qty, reject_qty, downtime_min,
+    dt_breakdown, dt_shortage, dt_changeover, dt_quality, dt_manpower
+  <span class="kw">FROM</span> production_raw
+  <span class="cm">-- 5. Sunday maintenance entries with no plan are not production shifts</span>
+  <span class="kw">WHERE</span> planned_qty &gt; 0
+),
+deduped <span class="kw">AS</span> (
+  <span class="cm">-- 6. shift reports entered twice: keep the first copy of each date + line + shift</span>
+  <span class="kw">SELECT</span> *, <span class="kw">ROW_NUMBER</span>() <span class="kw">OVER</span> (<span class="kw">PARTITION BY</span> date, line, shift <span class="kw">ORDER BY</span> raw_row) <span class="kw">AS</span> copy_no
+  <span class="kw">FROM</span> standardized
+)
+<span class="kw">SELECT</span> date, <span class="kw">strftime</span>(<span class="str">'%Y-%m'</span>, date) <span class="kw">AS</span> month, line, shift, product,
+       planned_qty, actual_qty, good_qty, reject_qty, downtime_min,
+       dt_breakdown, dt_shortage, dt_changeover, dt_quality, dt_manpower
+<span class="kw">FROM</span> deduped
+<span class="kw">WHERE</span> copy_no = 1
+<span class="kw">ORDER BY</span> date, line, shift <span class="kw">DESC</span>;</code></pre></details>
+  </section>
+
+  <section id="analyze">
+    <div class="sec-head"><span class="num">STEP 4</span><h2>Analyze: what happened</h2><span class="type-tag">Descriptive analytics</span></div>
+    <p class="sec-intro">KPI dashboard. The filters change every tile and chart below them. Status uses the targets from Step 1: <span class="status good">On target</span> <span class="status warning">Near target</span> <span class="status critical">Off target</span></p>
+    
+    <div class="filters" role="group" aria-label="Dashboard filters">
+      <label>Report month <select id="f-month"></select></label>
+      <label>Line <select id="f-line"><option value="all">All lines</option></select></label>
+      <label>Shift <select id="f-shift"><option value="all">Both shifts</option><option>Day</option><option>Night</option></select></label>
+      <span class="scope" id="f-scope"></span>
+    </div>
+    <div class="kpis" id="kpi-tiles"></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="chart-card" style="grid-column:1/-1;">
+        <h4>Plan attainment by month</h4><p class="sub">Actual ÷ planned output. Grey line = 95% target.</p>
+        <div class="legend" id="lg-att"></div>
+        <div class="chart-box"><canvas id="c-att" role="img" aria-label="Plan attainment by month and line"></canvas></div>
+        <details class="data-table"><summary>Show data</summary><div id="t-att"></div></details>
+      </div>
+      <div class="chart-card">
+        <h4>Downtime hours by reason</h4><p class="sub">Hours lost in the selected month, line and shift</p>
+        <div class="chart-box"><canvas id="c-dt" role="img" aria-label="Downtime hours by reason"></canvas></div>
+        <details class="data-table"><summary>Show data</summary><div id="t-dt"></div></details>
+      </div>
+      <div class="chart-card">
+        <h4>Yield by month</h4><p class="sub">Good ÷ actual output. Grey line = 98% target.</p>
+        <div class="legend" id="lg-yld"></div>
+        <div class="chart-box"><canvas id="c-yld" role="img" aria-label="Yield by month and line"></canvas></div>
+        <details class="data-table"><summary>Show data</summary><div id="t-yld"></div></details>
+      </div>
+    </div>
+    <h3 class="sub">What the dashboard says (whole period, Jun–Nov)</h3>
+    <ul class="insights"><li><b>Plan attainment 96.3%</b> beats the 95% target overall, but only <b>68.8% of shifts</b> hit 95% of plan. The average hides weak shifts.</li><li><b>July</b> is the only month where all four lines fell below 95% at the same time. Something common to all lines went wrong.</li><li><b>Line 3</b> fell to about 91% in Aug–Sep, then recovered in October. This pattern belongs to Line 3 alone.</li><li><b>Yield 97.95%</b> is just under the 98% target. Line 2 (Jun–Aug) and Line 3 pull it down. Line 2 jumped in September.</li><li>Changeovers and machine breakdowns cause the most lost hours. Material shortages come third, almost all of them in July.</li></ul>
+  </section>
+
+  <section id="hypotheses">
+    <div class="sec-head"><span class="num">STEP 4B</span><h2>Analyze: why it happened</h2><span class="type-tag">Diagnostic analytics · hypothesis testing</span></div>
+    <p class="sec-intro">Each hypothesis is a claim someone in the business made. I tested it with data before anyone spends money on it: a Welch t-test at 5% significance, one shift = one observation. A result counts as supported only when it is statistically significant <i>and</i> in the predicted direction.</p>
+    
+      <article class="hyp glass" id="h1">
+        <div>
+          <p class="hid">H1 · supported</p>
+          <h3>July&#x27;s output drop was caused by material shortages, not by the lines themselves.</h3>
+          <dl><dt>Why we think so</dt><dd>July was the only month with attainment under 95% on all four lines at once. That points to something shared, like supply.</dd><dt>Test</dt><dd>Welch t-test on material-shortage minutes per shift: July vs other months.</dd><dt>Result</dt><dd>16.1 vs 0.5 min per shift (p < 0.001). July attainment 94.2% vs 96.8%.</dd><dt>Data</dt><dd>216 July shifts, 1032 other shifts</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> The fix sits with purchasing, not the production floor. July cost about <b>7,903 units</b>.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Material-shortage minutes per shift</h4>
+          <p class="sub">Minutes per shift. Dot = mean, bar = 95% confidence interval. Bars that don't overlap mean a real difference.</p>
+          <div class="chart-box short"><canvas id="h1-chart" role="img" aria-label="Material-shortage minutes per shift"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h1"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h2">
+        <div>
+          <p class="hid">H2 · supported</p>
+          <h3>Line 3&#x27;s Aug–Sep slump came from machine breakdowns, and the October mold overhaul fixed it.</h3>
+          <dl><dt>Why we think so</dt><dd>Only Line 3 dropped in Aug–Sep, and breakdown minutes spiked on that line.</dd><dt>Test</dt><dd>Welch t-test on Line 3 attainment per shift: Oct–Nov (after) vs Aug–Sep (before).</dd><dt>Result</dt><dd>Attainment 91.1% → 97.7% (p < 0.001). Breakdowns 33 → 3 min per shift.</dd><dt>Data</dt><dd>104 shifts before, 102 after</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> The overhaul worked. Make it preventive so it never gets that bad again: about <b>4,944 units/month</b> at stake.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Line 3 plan attainment</h4>
+          <p class="sub">Line 3 attainment per shift. Dot = mean, bar = 95% confidence interval. Bars that don't overlap mean a real difference.</p>
+          <div class="chart-box short"><canvas id="h2-chart" role="img" aria-label="Line 3 plan attainment"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h2"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h3">
+        <div>
+          <p class="hid">H3 · supported</p>
+          <h3>Night shift produces less than day shift.</h3>
+          <dl><dt>Why we think so</dt><dd>Supervisors reported slower starts after handover.</dd><dt>Test</dt><dd>Welch t-test on attainment per shift: night vs day, all lines.</dd><dt>Result</dt><dd>Night 95.4% vs day 97.3%, a gap of 1.8 points (p < 0.001).</dd><dt>Data</dt><dd>624 night shifts, 624 day shifts</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> Closing the gap is worth about <b>2,698 units/month</b>. Look at handover and staffing first.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Plan attainment: day vs night</h4>
+          <p class="sub">Attainment per shift. Dot = mean, bar = 95% confidence interval. Bars that don't overlap mean a real difference.</p>
+          <div class="chart-box short"><canvas id="h3-chart" role="img" aria-label="Plan attainment: day vs night"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h3"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h4">
+        <div>
+          <p class="hid">H4 · not supported</p>
+          <h3>Night shift also makes more rejects (lower yield), so it needs extra quality inspectors.</h3>
+          <dl><dt>Why we think so</dt><dd>A proposal to add two night-shift QC inspectors assumed quality is worse at night.</dd><dt>Test</dt><dd>Welch t-test on yield per shift: night vs day.</dd><dt>Result</dt><dd>Night 97.72% vs day 97.75% (p = 0.735). No real difference.</dd><dt>Data</dt><dd>624 night shifts, 624 day shifts</dd></dl>
+          <div class="verdict"><span class="status critical">Not supported</span></div>
+          <p class="sowhat"><b>So what:</b> The night problem is <b>speed, not quality</b>. Extra inspectors would cost money and fix nothing, so that spend is rejected.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Yield: day vs night</h4>
+          <p class="sub">Yield per shift. Dot = mean, bar = 95% confidence interval. Bars that don't overlap mean a real difference.</p>
+          <div class="chart-box short"><canvas id="h4-chart" role="img" aria-label="Yield: day vs night"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h4"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h5">
+        <div>
+          <p class="hid">H5 · supported</p>
+          <h3>Line 2&#x27;s September process change raised its yield.</h3>
+          <dl><dt>Why we think so</dt><dd>Line 2 changed its winding tension settings on 1 September.</dd><dt>Test</dt><dd>Welch t-test on Line 2 yield per shift: Sep–Nov vs Jun–Aug.</dd><dt>Result</dt><dd>Yield 95.45% → 98.58% (p < 0.001).</dd><dt>Data</dt><dd>158 shifts before, 154 after</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> Line 3 is now the lowest-yield line at 97.15%. Bringing it to 98% adds about <b>605 good units/month</b>.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Line 2 yield</h4>
+          <p class="sub">Line 2 yield per shift. Dot = mean, bar = 95% confidence interval. Bars that don't overlap mean a real difference.</p>
+          <div class="chart-box short"><canvas id="h5-chart" role="img" aria-label="Line 2 yield"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h5"></div></details>
+        </div>
+      </article>
+  </section>
+
+  
+
+  <section id="report">
+    <div class="sec-head"><span class="num">STEP 5</span><h2>Share: a recurring report, not a one-off</h2></div>
+    <p class="sec-intro">The Production department gets this every week and every month. The dashboard opens on the latest month and compares it with the month before, so the meeting starts with what changed.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Report</th><th>Department / audience</th><th>Frequency</th><th>Delivered</th><th>What it contains</th></tr></thead><tbody><tr><td><b>Weekly line review</b></td><td>Production: line supervisors</td><td>Weekly</td><td>Monday 8:00 AM</td><td>Attainment, yield and downtime by line for last week, plus top 3 downtime reasons</td></tr><tr><td><b>Monthly KPI report</b></td><td>Operations Manager and Production</td><td>Monthly</td><td>3rd working day</td><td>All 5 KPIs vs target and vs last month, line breakdown, open actions</td></tr><tr><td><b>Material shortage alert</b></td><td>Purchasing</td><td>Weekly (when shortage &gt; 60 min)</td><td>Monday 8:00 AM</td><td>Shifts and lines hit by shortages, with minutes lost</td></tr><tr><td><b>Quarterly action review</b></td><td>Plant Manager</td><td>Quarterly</td><td>First week of quarter</td><td>Did each action move its KPI? Keep, change or stop it</td></tr></tbody></table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card glass"><h3>Refresh routine (about 15 minutes)</h3><ol class="insights" style="font-size:14px;color:var(--muted);"><li>Load the new shift reports into <code>production_raw</code>.</li><li>Run the cleaning SQL (Step 3). Same rules every time.</li><li>Run the KPI queries, or refresh the Excel workbook and set the month on the Monthly Report sheet.</li><li>Check the Validation sheet. <b>All checks must PASS</b> before the report goes out. If one fails, fix the data first.</li><li>Send the report with comments on any KPI that changed by more than 1 pt.</li></ol></div>
+      <div class="card glass"><h3>Why it is repeatable</h3><p>The same cleaning SQL, KPI queries and Excel formulas run every period. Nothing is retyped, so this month's numbers are calculated exactly like last month's, and the validation checks catch a bad export before anyone sees it.</p></div>
+    </div>
+  </section>
+
+  <section id="sql">
+    <div class="sec-head"><span class="num">STEP 5B</span><h2>Share: run the SQL yourself</h2></div>
+    <p class="sec-intro">Every number on this page comes from a SQL query on the project database. Pick a query, edit it if you want, and run it. It runs on the real SQLite file in your browser.</p>
+    <div class="sql-lab glass" data-db="files/production.db">
+      <div class="row">
+        <label for="sql-preset" style="font-weight:700;font-size:13px;">Query</label>
+        <select id="sql-preset"></select>
+        <button type="button" class="pill-btn" data-run>Run query</button>
+      </div>
+      <textarea spellcheck="false" aria-label="SQL query"></textarea>
+      <p class="msg" aria-live="polite">Tables: production (clean), production_raw (raw export)</p>
+      <div class="result"></div>
+    </div>
+  </section>
+
+  <section id="act">
+    <div class="sec-head"><span class="num">STEP 6</span><h2>Act: the decision</h2><span class="type-tag">Prescriptive analytics</span></div>
+    <p class="sec-intro">Every action has an owner, a due date and a KPI that shows whether it worked. The dashboard tracks these KPIs monthly.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Action</th><th>Owner</th><th>Due</th><th>Expected impact</th><th>KPI to track it</th></tr></thead><tbody><tr><td><b>Add a second supplier and 2 weeks of safety stock for the material that ran short in July</b></td><td>Purchasing Lead</td><td>31 Jan 2027</td><td>Protects ~7,903 units, the output lost in July</td><td>Shortage downtime ≤ 0.5% of shift time</td></tr><tr><td><b>Put Line 3 molds on preventive maintenance every 8 weeks</b></td><td>Maintenance Supervisor</td><td>15 Jan 2027</td><td>Keeps ~4,944 units/month that the overhaul recovered</td><td>Line 3 breakdown ≤ 10 min per shift</td></tr><tr><td><b>Fix night-shift handover and staffing gaps (output only)</b></td><td>Night Shift Supervisor</td><td>28 Feb 2027</td><td>~2,698 more units/month if night matches day</td><td>Night attainment within 0.5 pt of day</td></tr><tr><td><b>Do NOT add night-shift quality inspectors</b></td><td>Quality Lead</td><td>Now</td><td>Avoids a cost with no proven benefit: night yield = day yield</td><td>Night yield vs day yield (monthly)</td></tr><tr><td><b>Copy Line 2&#x27;s process change to Line 3</b></td><td>Process Engineer</td><td>31 Mar 2027</td><td>~605 more good units/month at 98% yield</td><td>Line 3 yield ≥ 98%</td></tr></tbody></table></div>
+  </section>
+
+  <section id="validate">
+    <div class="sec-head"><span class="num">STEP 7</span><h2>Validate: accountability for the numbers</h2></div>
+    <p class="sec-intro">A decision is only as good as the numbers behind it. These checks run in SQL and again as live formulas in the Excel workbook. <b>8 of 8 checks pass.</b></p>
+    <div class="tbl-wrap"><table><thead><tr><th>Check</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody><tr><td>Raw rows reconcile: raw = clean + duplicates removed + no-plan rows removed</td><td>1,266</td><td>1,248 + 12 + 6 = 1,266</td><td><span class="status good">PASS</span></td></tr><tr><td>Every working day has 4 lines x 2 shifts</td><td>156 days x 8 = 1,248 rows</td><td>1,248 rows</td><td><span class="status good">PASS</span></td></tr><tr><td>No duplicate date + line + shift keys after cleaning</td><td>0</td><td>0</td><td><span class="status good">PASS</span></td></tr><tr><td>No blank quantities after cleaning</td><td>0</td><td>0</td><td><span class="status good">PASS</span></td></tr><tr><td>Good + reject = actual on every row</td><td>0 mismatches</td><td>0 mismatches</td><td><span class="status good">PASS</span></td></tr><tr><td>Downtime reasons add up to total downtime, and stay within a 480-min shift</td><td>0 rows fail</td><td>0 rows fail</td><td><span class="status good">PASS</span></td></tr><tr><td>Monthly totals (planned, actual, good) reconcile to the system&#x27;s production summary</td><td>18 of 18 totals match</td><td>18 of 18 totals match</td><td><span class="status good">PASS</span></td></tr><tr><td>Plan attainment: SQL result = independent recalculation = Excel formula</td><td>96.3%</td><td>96.3%</td><td><span class="status good">PASS</span></td></tr></tbody></table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card glass"><h3>Assumptions and limitations</h3><ul class="insights" style="font-size:14px;color:var(--muted);"><li>A shift is 480 minutes. Downtime % uses all scheduled shifts.</li><li>Downtime reason codes are entered by operators. H1 trusts that shortages were coded correctly.</li><li>The t-tests treat shifts as independent. Shifts in the same week are somewhat related, so p-values near 0.05 would need a second look. All supported results here are far below that.</li><li>Before/after comparisons (H2, H5) show the change happened together with the fix. Other changes in the same period could add to it.</li><li>Simulated data built for this portfolio. The method is the point, not the numbers.</li></ul></div>
+      <div class="card glass"><h3>Sign-off</h3><div class="sign"><div><b>Prepared by</b>Robin Sedaya, Data Analyst</div><div><b>Data as of</b>28 Nov 2026</div><div><b>Version</b>1.0</div><div><b>Checks</b>8 of 8 pass</div><div><b>Next review</b>Monthly, after month-end close</div></div></div>
+    </div>
+  </section>
+
+  <section id="downloads">
+    <div class="sec-head"><h2>Downloads</h2></div>
+    <p class="sec-intro">Everything needed to reproduce the analysis.</p>
+    <div class="dl-grid"><a class="dl glass" href="files/production_kpi.xlsx" download><span class="ext">XLSX</span><span><b>Excel workbook</b><span>Dashboard, t-tests and checks as live formulas</span></span></a><a class="dl glass" href="files/production_queries.sql" download><span class="ext">SQL</span><span><b>All SQL queries</b><span>Cleaning + every KPI and test</span></span></a><a class="dl glass" href="files/production.db" download><span class="ext">DB</span><span><b>SQLite database</b><span>Raw and clean tables</span></span></a><a class="dl glass" href="files/production_raw.csv" download><span class="ext">CSV</span><span><b>Raw export</b><span>1,266 rows, before cleaning</span></span></a><a class="dl glass" href="files/production_clean.csv" download><span class="ext">CSV</span><span><b>Clean data</b><span>1,248 rows, after cleaning</span></span></a></div>
+  </section>
+</main>
+
+<footer>
+  <div class="next-links"><a class="pill-btn light" href="inventory-kpi.html">Next: Inventory KPI →</a><a class="pill-btn light" href="content-kpi.html">Content KPI →</a><a class="pill-btn" href="../index.html#contacts">Hire me</a></div>
+  <p>© 2026 Robin Cornelio Sedaya · Data Analyst · Sample project with simulated data.</p>
+</footer>
+
+<script id="sql-presets" type="application/json">[{"title": "Headline KPIs", "sql": "-- Headline KPIs for the whole period (Jun-Nov 2026)\nSELECT\n  SUM(good_qty)                                                         AS good_units,\n  ROUND(100.0 * SUM(actual_qty) / SUM(planned_qty), 1)                  AS plan_attainment_pct,\n  ROUND(100.0 * SUM(good_qty)   / SUM(actual_qty), 2)                   AS yield_pct,\n  ROUND(100.0 * SUM(downtime_min) / (COUNT(*) * 480), 1)                AS downtime_pct,\n  ROUND(100.0 * AVG(actual_qty >= 0.95 * planned_qty), 1)              AS schedule_adherence_pct\nFROM production;"}, {"title": "Attainment and yield by line and month", "sql": "-- Plan attainment by line and month (the trend chart)\nSELECT line, month,\n       SUM(planned_qty) AS planned,\n       SUM(actual_qty)  AS actual,\n       ROUND(100.0 * SUM(actual_qty) / SUM(planned_qty), 1) AS attainment_pct,\n       ROUND(100.0 * SUM(good_qty) / SUM(actual_qty), 2)    AS yield_pct\nFROM production\nGROUP BY line, month\nORDER BY line, month;"}, {"title": "Downtime hours by reason", "sql": "-- Where did the downtime go? Hours lost by reason code\nSELECT 'Changeover' AS reason, ROUND(SUM(dt_changeover) / 60.0, 1) AS hours FROM production\nUNION ALL SELECT 'Machine breakdown', ROUND(SUM(dt_breakdown) / 60.0, 1) FROM production\nUNION ALL SELECT 'Material shortage', ROUND(SUM(dt_shortage) / 60.0, 1) FROM production\nUNION ALL SELECT 'Quality hold',      ROUND(SUM(dt_quality) / 60.0, 1) FROM production\nUNION ALL SELECT 'Manpower',          ROUND(SUM(dt_manpower) / 60.0, 1) FROM production\nORDER BY hours DESC;"}, {"title": "H1: July material shortages", "sql": "-- H1: was July's drop a material-shortage problem?\nSELECT CASE WHEN month = '2026-07' THEN 'July' ELSE 'Other months' END AS period,\n       COUNT(*) AS shifts,\n       ROUND(AVG(dt_shortage), 1)  AS shortage_min_per_shift,\n       ROUND(AVG(dt_breakdown), 1) AS breakdown_min_per_shift,\n       ROUND(100.0 * SUM(actual_qty) / SUM(planned_qty), 1) AS attainment_pct\nFROM production\nGROUP BY period;"}, {"title": "H2: Line 3 before vs after overhaul", "sql": "-- H2: Line 3 before vs after the October mold overhaul\nSELECT CASE WHEN month IN ('2026-08', '2026-09') THEN '1. Aug-Sep (before)'\n            WHEN month IN ('2026-10', '2026-11') THEN '2. Oct-Nov (after)' END AS period,\n       COUNT(*) AS shifts,\n       ROUND(AVG(dt_breakdown), 1) AS breakdown_min_per_shift,\n       ROUND(100.0 * SUM(actual_qty) / SUM(planned_qty), 1) AS attainment_pct\nFROM production\nWHERE line = 'Line 3 - Molding' AND month >= '2026-08'\nGROUP BY period;"}, {"title": "H3 + H4: day vs night shift", "sql": "-- H3 and H4: day vs night shift output and quality\nSELECT shift,\n       COUNT(*) AS shifts,\n       ROUND(100.0 * AVG(1.0 * actual_qty / planned_qty), 2) AS avg_attainment_pct,\n       ROUND(100.0 * AVG(1.0 * good_qty / actual_qty), 2)    AS avg_yield_pct\nFROM production\nGROUP BY shift;"}, {"title": "H5: Line 2 yield before vs after", "sql": "-- H5: Line 2 yield before vs after the September process change\nSELECT CASE WHEN month < '2026-09' THEN '1. Jun-Aug (before)' ELSE '2. Sep-Nov (after)' END AS period,\n       COUNT(*) AS shifts,\n       ROUND(100.0 * SUM(good_qty) / SUM(actual_qty), 2) AS yield_pct,\n       SUM(reject_qty) AS rejects\nFROM production\nWHERE line = 'Line 2 - Winding'\nGROUP BY period;"}, {"title": "Validation: raw vs clean rows", "sql": "-- Validation: reconcile raw rows to clean rows\nSELECT (SELECT COUNT(*) FROM production_raw)                         AS raw_rows,\n       (SELECT COUNT(*) FROM production_raw WHERE planned_qty = 0)   AS no_plan_rows_removed,\n       (SELECT COUNT(*) FROM production_raw) - (SELECT COUNT(*) FROM production_raw WHERE planned_qty = 0)\n         - (SELECT COUNT(*) FROM production)                         AS duplicate_rows_removed,\n       (SELECT COUNT(*) FROM production)                             AS clean_rows,\n       (SELECT COUNT(*) FROM (SELECT 1 FROM production GROUP BY date, line, shift HAVING COUNT(*) > 1)) AS duplicate_keys_left;"}, {"title": "Raw data problems (before cleaning)", "sql": "-- Peek at the messy raw export (look at the line and shift columns)\nSELECT * FROM production_raw\nWHERE line NOT LIKE 'Line _ - %' OR shift NOT IN ('Day', 'Night') OR actual_qty IS NULL OR date LIKE '%/%'\nLIMIT 50;"}]</script>
+<script>window.CASE = {"months":["2026-06","2026-07","2026-08","2026-09","2026-10","2026-11"],"monthLabels":["Jun","Jul","Aug","Sep","Oct","Nov"],"lines":["Line 1 - Assembly","Line 2 - Winding","Line 3 - Molding","Line 4 - Packing"],"rows":[["2026-06","Line 1 - Assembly","Day",29830,29052,28431,414,116,101,95,85,17,26,16],["2026-06","Line 1 - Assembly","Night",30050,29063,28414,334,56,0,239,39,0,26,20],["2026-06","Line 2 - Winding","Day",23660,23401,22325,186,16,0,120,29,21,26,21],["2026-06","Line 2 - Winding","Night",23730,22748,21669,321,44,0,175,74,28,26,16],["2026-06","Line 3 - Molding","Day",37390,36821,35768,241,78,32,95,22,14,26,22],["2026-06","Line 3 - Molding","Night",37470,35997,35001,415,235,0,105,34,41,26,15],["2026-06","Line 4 - Packing","Day",55350,54509,53922,304,76,0,202,26,0,26,21],["2026-06","Line 4 - Packing","Night",54770,52518,51942,365,75,0,242,0,48,26,15],["2026-07","Line 1 - Assembly","Day",31320,30118,29508,554,43,379,83,32,17,27,19],["2026-07","Line 1 - Assembly","Night",30950,29009,28382,695,98,462,96,0,39,27,16],["2026-07","Line 2 - Winding","Day",24620,23147,22161,843,76,540,168,59,0,27,15],["2026-07","Line 2 - Winding","Night",24610,22972,21940,764,201,340,174,20,29,27,14],["2026-07","Line 3 - Molding","Day",38620,36541,35468,798,74,555,90,0,79,27,13],["2026-07","Line 3 - Molding","Night",38920,37067,36013,533,39,343,151,0,0,27,18],["2026-07","Line 4 - Packing","Day",56870,53547,53037,861,162,408,221,52,18,27,13],["2026-07","Line 4 - Packing","Night",56850,52764,52118,797,169,445,111,22,50,27,12],["2026-08","Line 1 - Assembly","Day",29730,29027,28470,389,47,27,263,23,29,26,20],["2026-08","Line 1 - Assembly","Night",29660,28625,27952,399,67,0,217,57,58,26,18],["2026-08","Line 2 - Winding","Day",23660,23178,22121,372,94,0,186,42,50,26,19],["2026-08","Line 2 - Winding","Night",23850,22998,21932,308,16,11,232,0,49,26,17],["2026-08","Line 3 - Molding","Day",37570,34756,33716,950,709,15,138,33,55,26,12],["2026-08","Line 3 - Molding","Night",37480,33812,32849,1129,910,0,173,20,26,26,11],["2026-08","Line 4 - Packing","Day",55270,54734,54091,257,60,14,89,56,38,26,22],["2026-08","Line 4 - Packing","Night",55500,53331,52820,326,39,27,213,36,11,26,19],["2026-09","Line 1 - Assembly","Day",30050,29616,28995,302,134,23,123,0,22,26,21],["2026-09","Line 1 - Assembly","Night",29860,29252,28597,217,0,0,157,60,0,26,21],["2026-09","Line 2 - Winding","Day",23790,23168,22831,379,18,19,252,39,51,26,21],["2026-09","Line 2 - Winding","Night",23920,23144,22810,306,55,0,148,21,82,26,18],["2026-09","Line 3 - Molding","Day",37270,34794,33772,919,697,12,169,23,18,26,14],["2026-09","Line 3 - Molding","Night",37600,33242,32327,1366,1156,0,175,0,35,26,9],["2026-09","Line 4 - Packing","Day",54890,54188,53668,275,104,0,121,50,0,26,22],["2026-09","Line 4 - Packing","Night",54930,52915,52407,366,86,17,192,28,43,26,16],["2026-10","Line 1 - Assembly","Day",30900,30309,29613,283,62,27,148,24,22,27,20],["2026-10","Line 1 - Assembly","Night",30970,29773,29108,374,102,22,181,39,30,27,16],["2026-10","Line 2 - Winding","Day",25040,24676,24327,242,94,47,101,0,0,27,22],["2026-10","Line 2 - Winding","Night",24600,23466,23179,515,144,67,237,67,0,27,17],["2026-10","Line 3 - Molding","Day",38890,38614,37575,269,68,0,142,30,29,27,22],["2026-10","Line 3 - Molding","Night",39150,38131,37051,227,84,0,121,22,0,27,21],["2026-10","Line 4 - Packing","Day",57150,56348,55780,263,130,0,78,16,39,27,24],["2026-10","Line 4 - Packing","Night",57490,55723,55182,299,15,0,230,54,0,27,21],["2026-11","Line 1 - Assembly","Day",27650,26939,26365,355,48,55,214,38,0,24,19],["2026-11","Line 1 - Assembly","Night",27620,26732,26143,305,108,0,122,60,15,24,17],["2026-11","Line 2 - Winding","Day",22010,21641,21309,258,87,0,121,33,17,24,20],["2026-11","Line 2 - Winding","Night",21800,21100,20784,313,171,16,126,0,0,24,20],["2026-11","Line 3 - Molding","Day",34480,33907,32890,294,60,0,213,0,21,24,20],["2026-11","Line 3 - Molding","Night",34840,33340,32422,361,114,0,172,53,22,24,15],["2026-11","Line 4 - Packing","Day",50820,50248,49738,220,34,0,142,0,44,24,23],["2026-11","Line 4 - Packing","Night",50360,48764,48239,267,0,0,241,0,26,24,16]],"cols":["month","line","shift","p","a","g","d","d1","d2","d3","d4","d5","n","m"],"hyp":[{"id":"h1","labels":["July","Other months"],"means":[16.074074,0.515504],"ci":[3.61769,0.19959],"n":[216,1032],"fmt":"num1","label":"Shortage min per shift","min":0,"max":30,"step":10},{"id":"h2","labels":["Aug-Sep (before)","Oct-Nov (after)"],"means":[0.911223,0.977162],"ci":[0.016556,0.007454],"n":[104,102],"fmt":"pct1","label":"Plan attainment per shift","min":0.85,"max":1.0,"step":0.05},{"id":"h3","labels":["Day shift","Night shift"],"means":[0.972628,0.954169],"ci":[0.004035,0.00421],"n":[624,624],"fmt":"pct1","label":"Plan attainment per shift","min":0.94,"max":1.0,"step":0.02},{"id":"h4","labels":["Day shift","Night shift"],"means":[0.97745,0.977211],"ci":[0.000971,0.000996],"n":[624,624],"fmt":"pct2","label":"Yield per shift","min":0.97,"max":0.985,"step":0.005},{"id":"h5","labels":["Jun-Aug (before)","Sep-Nov (after)"],"means":[0.954509,0.985746],"ci":[0.000886,0.00097],"n":[158,154],"fmt":"pct2","label":"Yield per shift","min":0.94,"max":1.0,"step":0.02}]};</script>
+<script src="assets/chart.umd.min.js"></script>
+<script src="assets/sql-wasm.js"></script>
+<script src="assets/da.js"></script>
+<script>
+
+(function(){
+  const F = { pct1:(v)=>DA.pct(v,1), pct2:(v)=>DA.pct(v,2), num0:(v)=>DA.num(v,0), num1:(v)=>DA.num(v,1), php:(v)=>DA.php(v) };
+  DA.onRender(() => {
+    (CASE.hyp || []).forEach((h) => {
+      const fmt = F[h.fmt];
+      if (h.kind === 'bars') {
+        const ds = [DA.barDataset(h.label, h.values, DA.css('--series-1'))];
+        if (h.target != null) ds.push(DA.targetDataset('Target', h.target, h.values.length));
+        DA.chart(h.id + '-chart', 'bar', { labels: h.labels, datasets: ds }, { fmt, min: h.min, max: h.max, mode: 'index', indexAxis: h.horizontal ? 'y' : 'x' });
+        const host = document.querySelector('[data-table-for="' + h.id + '"]');
+        if (host && !host.dataset.done) {
+          DA.table(host, [{ label: 'Group', key: 0 }, { label: h.label, value: (r) => fmt(r[1]), num: true }], h.labels.map((l, i) => [l, h.values[i]]));
+          host.dataset.done = '1';
+        }
+        return;
+      }
+      const ciDs = DA.barDataset('95% confidence interval', h.means.map((m, i) => [m - h.ci[i], m + h.ci[i]]), DA.alpha(DA.css('--series-1'), 0.32),
+        { borderSkipped: false, borderRadius: 6, maxBarThickness: 16 });
+      const meanDs = DA.lineDataset('Mean', h.means, DA.css('--series-1'), { showLine: false, pointRadius: 6, pointHoverRadius: 7,
+        pointBorderColor: DA.css('--surface-1'), pointBorderWidth: 2, pointHitRadius: 14 });
+      DA.chart(h.id + '-chart', 'bar', { labels: h.labels, datasets: [ciDs, meanDs] }, { fmt, min: h.min, max: h.max, beginAtZero: false,
+        extra: (o) => { o.scales.y.ticks.stepSize = h.step; o.plugins.tooltip.callbacks.label = (c) => c.datasetIndex === 0
+          ? ' 95% CI ' + fmt(c.raw[0]) + ' – ' + fmt(c.raw[1]) : ' Mean ' + fmt(c.raw) + '  (n = ' + DA.num(h.n[c.dataIndex]) + ')'; } });
+      const host = document.querySelector('[data-table-for="' + h.id + '"]');
+      if (host && !host.dataset.done) {
+        DA.table(host, [{ label: 'Group', key: 0 }, { label: 'Mean', value: (r) => fmt(r[1]), num: true },
+          { label: '95% CI', value: (r) => fmt(r[1] - r[2]) + ' – ' + fmt(r[1] + r[2]), num: true }, { label: 'n', value: (r) => DA.num(r[3]), num: true }],
+          h.labels.map((l, i) => [l, h.means[i], h.ci[i], h.n[i]]));
+        host.dataset.done = '1';
+      }
+    });
+  });
+})();
+
+
+(function(){
+  const C = CASE, ix = Object.fromEntries(C.cols.map((c, i) => [c, i]));
+  const SERIES = ['--series-1', '--series-2', '--series-3', '--series-4'];
+  const fl = document.getElementById('f-line'), fs = document.getElementById('f-shift'), fm = document.getElementById('f-month');
+  C.months.slice().reverse().forEach((m, i) => { const o = document.createElement('option'); o.value = m; o.textContent = C.monthLabels[C.months.indexOf(m)] + ' 2026' + (i === 0 ? ' (latest)' : ''); fm.appendChild(o); });
+  { const o = document.createElement('option'); o.value = 'all'; o.textContent = 'Jun–Nov 2026 (all)'; fm.appendChild(o); }
+  C.lines.forEach((l) => { const o = document.createElement('option'); o.value = l; o.textContent = l; fl.appendChild(o); });
+  const sum = (rows, k) => rows.reduce((a, r) => a + r[ix[k]], 0);
+  const kp = (rows) => { const p = sum(rows, 'p'), a = sum(rows, 'a'), g = sum(rows, 'g'), n = sum(rows, 'n');
+    return { p, a, g, gps: g / n, att: a / p, yld: g / a, dt: sum(rows, 'd') / (n * 480), adh: sum(rows, 'm') / n }; };
+  const TILES = [
+    { k: 'g', dk: 'gps', dl: ' (per shift)', label: 'Good output (units)', fmt: (v) => DA.compact(v), hero: true, kind: '%', hib: true },
+    { k: 'att', label: 'Plan attainment', fmt: (v) => DA.pct(v, 1), target: 0.95, hib: true, band: 0.02, t: '≥ 95%', kind: 'pts' },
+    { k: 'yld', label: 'Yield', fmt: (v) => DA.pct(v, 2), target: 0.98, hib: true, band: 0.01, t: '≥ 98%', kind: 'pts' },
+    { k: 'dt', label: 'Downtime', fmt: (v) => DA.pct(v, 1), target: 0.04, hib: false, band: 0.01, t: '≤ 4% of shift time', kind: 'pts' },
+    { k: 'adh', label: 'Schedule adherence', fmt: (v) => DA.pct(v, 1), target: 0.85, hib: true, band: 0.05, t: '≥ 85% of shifts hit 95% of plan', kind: 'pts' },
+  ];
+  const host = document.getElementById('kpi-tiles');
+  TILES.forEach((t) => {
+    const d = document.createElement('div'); d.className = 'kpi' + (t.hero ? ' hero-kpi' : '');
+    d.innerHTML = '<div class="label"></div><div class="value"></div><div class="delta"></div><div class="target"></div><span></span>';
+    d.querySelector('.label').textContent = t.label; d.querySelector('.target').textContent = t.t ? 'Target ' + t.t : 'No target, tracked for volume';
+    t.el = d; host.appendChild(d);
+  });
+  function render() {
+    const L = fl.value, S = fs.value, M = fm.value;
+    const scoped = C.rows.filter((r) => (L === 'all' || r[ix.line] === L) && (S === 'all' || r[ix.shift] === S));
+    const rows = scoped.filter((r) => M === 'all' || r[ix.month] === M);
+    const mi = C.months.indexOf(M);
+    const prev = mi > 0 ? kp(scoped.filter((r) => r[ix.month] === C.months[mi - 1])) : null;
+    const k = kp(rows);
+    document.getElementById('f-scope').textContent = (L === 'all' ? 'All lines' : L) + ' · ' + (S === 'all' ? 'both shifts' : S + ' shift') + ' · ' + DA.num(sum(rows, 'n')) + ' shifts';
+    TILES.forEach((t) => {
+      t.el.querySelector('.value').textContent = t.fmt(k[t.k]);
+      DA.delta(t.el.querySelector('.delta'), k[t.dk || t.k], prev ? prev[t.dk || t.k] : null, t.hib, t.kind, prev ? C.monthLabels[mi - 1] + (t.dl || '') : '');
+      const s = t.el.querySelector('span');
+      if (t.target != null) DA.setStatus(s, DA.rag(k[t.k], t.target, t.hib, t.band)); else { s.className = ''; s.textContent = ''; }
+    });
+    const shown = L === 'all' ? C.lines : [L];
+    const byLM = (ln, m, key) => kp(scoped.filter((r) => r[ix.line] === ln && r[ix.month] === m))[key];
+    const color = (ln) => DA.css(SERIES[C.lines.indexOf(ln)]);
+    // attainment trend
+    const attDs = shown.map((ln) => DA.lineDataset(ln, C.months.map((m) => byLM(ln, m, 'att')), color(ln), { pointRadius: 3 }));
+    attDs.push(DA.targetDataset('Target', 0.95, C.months.length));
+    DA.chart('c-att', 'line', { labels: C.monthLabels, datasets: attDs }, { fmt: (v) => DA.pct(v, 1), tickFmt: (v) => DA.pct(v, 0), min: 0.85, max: 1.0 });
+    DA.legend(document.getElementById('lg-att'), shown.map((ln) => ({ label: ln, color: color(ln), line: true })).concat([{ label: 'Target 95%', color: DA.css('--ref'), line: true }]));
+    DA.table(document.getElementById('t-att'), [{ label: 'Month', key: 0 }].concat(shown.map((ln, i) => ({ label: ln, value: (r) => DA.pct(r[i + 1], 1), num: true }))),
+      C.months.map((m, j) => [C.monthLabels[j]].concat(shown.map((ln) => byLM(ln, m, 'att')))));
+    // yield trend
+    const yDs = shown.map((ln) => DA.lineDataset(ln, C.months.map((m) => byLM(ln, m, 'yld')), color(ln), { pointRadius: 3 }));
+    yDs.push(DA.targetDataset('Target', 0.98, C.months.length));
+    DA.chart('c-yld', 'line', { labels: C.monthLabels, datasets: yDs }, { fmt: (v) => DA.pct(v, 2), tickFmt: (v) => DA.pct(v, 0), min: 0.94, max: 1.0 });
+    DA.legend(document.getElementById('lg-yld'), shown.map((ln) => ({ label: ln, color: color(ln), line: true })).concat([{ label: 'Target 98%', color: DA.css('--ref'), line: true }]));
+    DA.table(document.getElementById('t-yld'), [{ label: 'Month', key: 0 }].concat(shown.map((ln, i) => ({ label: ln, value: (r) => DA.pct(r[i + 1], 2), num: true }))),
+      C.months.map((m, j) => [C.monthLabels[j]].concat(shown.map((ln) => byLM(ln, m, 'yld')))));
+    // downtime by reason
+    const reasons = [['Changeover', 'd3'], ['Machine breakdown', 'd1'], ['Material shortage', 'd2'], ['Quality hold', 'd4'], ['Manpower', 'd5']]
+      .map(([n, key]) => [n, sum(rows, key) / 60]).sort((a, b) => b[1] - a[1]);
+    DA.chart('c-dt', 'bar', { labels: reasons.map((r) => r[0]), datasets: [DA.barDataset('hours', reasons.map((r) => r[1]), DA.css('--series-1'))] },
+      { indexAxis: 'y', fmt: (v) => DA.num(v, 0) + ' h', mode: 'nearest', intersect: true });
+    DA.table(document.getElementById('t-dt'), [{ label: 'Reason', key: 0 }, { label: 'Hours', value: (r) => DA.num(r[1], 1), num: true }], reasons);
+  }
+  fl.addEventListener('change', render); fs.addEventListener('change', render); fm.addEventListener('change', render);
+  DA.onRender(render);
+})();
+
+DA.sqlLab(document.querySelector('.sql-lab'));
+</script>
+</body>
+</html>
