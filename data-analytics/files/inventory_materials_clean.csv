@@ -1,0 +1,31 @@
+material_code,description,category,unit_cost,lead_time_days,on_hand_qty,on_order_qty
+RM-1001,Copper wire 0.5mm (kg),Raw material,620.0,30,1771,541
+RM-1002,Ferrite powder (kg),Raw material,210.0,45,5312,0
+RM-1003,PBT resin (kg),Raw material,185.0,30,9832,0
+RM-1004,Epoxy adhesive (kg),Raw material,950.0,21,784,299
+RM-1005,Steel shaft 6mm (pc),Raw material,9.5,45,208615,0
+RM-1006,Neodymium magnet blank (pc),Raw material,38.0,60,127498,0
+RM-1007,Insulation tape (roll),Raw material,145.0,21,4370,0
+RM-1008,Solder alloy (kg),Raw material,1850.0,30,378,0
+RM-1009,Bobbin PA66 (pc),Raw material,4.2,30,117960,61392
+RM-1010,Terminal pin (pc),Raw material,0.85,21,253427,0
+PK-1011,Carton box M (pc),Packaging,28.0,14,2979,874
+PK-1012,Carton box L (pc),Packaging,42.0,14,2432,0
+PK-1013,Antistatic bag (pc),Packaging,3.6,21,58261,0
+PK-1014,PET tray 20-cell (pc),Packaging,12.5,21,18850,9018
+PK-1015,Bubble wrap (roll),Packaging,520.0,7,230,0
+PK-1016,Pallet wrap film (roll),Packaging,380.0,7,375,0
+PK-1017,Label sticker (roll),Packaging,260.0,14,394,0
+PK-1018,Desiccant pack (pc),Packaging,1.9,14,232836,0
+CN-1019,Cutting oil (L),Consumables,340.0,14,637,0
+CN-1020,Cleaning solvent IPA (L),Consumables,165.0,7,106,35
+CN-1021,Nitrile gloves (box),Consumables,290.0,7,134,0
+CN-1022,Grinding wheel (pc),Consumables,1250.0,14,242,0
+CN-1023,Flux paste (kg),Consumables,2100.0,14,6,0
+CN-1024,Wiping cloth (pack),Consumables,95.0,7,325,326
+CN-1025,Mold release spray (can),Consumables,410.0,14,97,0
+SP-1026,Mold heater band (pc),Spare parts,4800.0,60,45,0
+SP-1027,Winding nozzle (pc),Spare parts,2600.0,45,55,0
+SP-1028,Servo belt (pc),Spare parts,3900.0,60,4,0
+SP-1029,Vacuum pad (pc),Spare parts,180.0,30,58,17
+SP-1030,Proximity sensor (pc),Spare parts,2300.0,45,29,0

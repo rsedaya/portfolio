@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Content KPI: what actually grows views and engagement? | Robin Sedaya, Data Analyst</title>
+<meta name="description" content="Data analytics case study: social media content KPI dashboard, SQL cleaning, A/B-style hypothesis tests and a monthly marketing report.">
+<meta name="author" content="Robin Cornelio Sedaya">
+<link rel="icon" href="../profile.png">
+<script>(function(){var t=null;try{t=localStorage.getItem('theme');}catch(e){}if(!t)t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+<link rel="stylesheet" href="assets/da.css">
+</head>
+<body>
+<header>
+  <div class="bar glass">
+    <a class="logo" href="../index.html#analytics" aria-label="Back to Robin Sedaya's portfolio">RCS</a>
+    <nav aria-label="Case study">
+      <a class="key" href="../index.html#analytics">← All projects</a>
+      <a class="key" href="#analyze">Dashboard</a>
+      <a class="key" href="#hypotheses">Hypotheses</a>
+      <a class="key" href="#act">Decision</a>
+      <a class="key" href="#downloads">Downloads</a>
+    </nav>
+    <button class="theme-toggle key" id="themeToggle" aria-label="Toggle light and dark theme">
+      <svg class="icon-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">Case study 03 · Marketing · SQL + Excel</p>
+    <h1>Content KPI: what actually grows views and engagement?</h1>
+    <p class="lead">A brand posts short videos on TikTok, Facebook Reels and YouTube Shorts. In six months it published 205 posts with clean data. The marketing manager wants to know <b>which content choices actually move the KPIs</b>, so the team stops guessing.</p>
+    <p class="sample-flag">Sample project built on simulated data. No real company data is used.</p>
+    <div class="bluf glass">
+      <h2>The decision, up front</h2>
+      <p class="answer">Make videos 35 seconds or shorter, open with a question, post at 7–9 PM, and keep posting at least 30 times a month. Don't move effort to TikTok for engagement: it wins on reach only.</p>
+      <ul><li>Short videos hold <b>66.5%</b> of viewers vs 46.6% for long ones (H1).</li><li>Question hooks lift engagement rate from 4.08% to 4.76% (H2).</li><li>7–9 PM posts get about <b>25% more views</b> (H3). TikTok's engagement is no better than the others (H4).</li><li>October's views fell 32% because only 27 posts went out. Views per post held steady.</li></ul>
+    </div>
+    <ol class="stepper" aria-label="Analysis steps"><li><a class="key" href="#ask"><span class="n">1</span>Ask</a></li><li><a class="key" href="#prepare"><span class="n">2</span>Prepare</a></li><li><a class="key" href="#process"><span class="n">3</span>Process</a></li><li><a class="key" href="#analyze"><span class="n">4</span>Analyze</a></li><li><a class="key" href="#report"><span class="n">5</span>Share</a></li><li><a class="key" href="#act"><span class="n">6</span>Act</a></li><li><a class="key" href="#validate"><span class="n">7</span>Validate</a></li></ol>
+  </section>
+
+  <section id="ask">
+    <div class="sec-head"><span class="num">STEP 1</span><h2>Ask: the business question</h2></div>
+    <p class="sec-intro">Before touching data: who needs the answer, what decision it supports, and how success is measured.</p>
+    <div class="grid-3">
+      <div class="card glass"><h3>Stakeholder</h3><p>Marketing Manager, with the Content Lead and the video editors.</p></div>
+      <div class="card glass"><h3>Business question</h3><p>Which content choices (length, hook, time, platform) grow views and engagement?</p></div>
+      <div class="card glass"><h3>Decision to support</h3><p>The content rules for Q1 2027: video length, script template, posting schedule and where to put effort.</p></div>
+    </div>
+    <h3 class="sub">KPIs and targets</h3>
+    <div class="tbl-wrap"><table><thead><tr><th>KPI</th><th>Formula</th><th>Target</th><th>KPI owner</th><th>Why it matters</th></tr></thead><tbody><tr><td><b>Views</b></td><td>Σ views</td><td>Tracked, vs last month</td><td>Marketing Manager</td><td>Reach: how many people saw the content.</td></tr><tr><td><b>Engagement rate</b></td><td>Σ (likes + comments + shares) ÷ Σ views</td><td>≥ 4.5%</td><td>Content Lead</td><td>Shows the content is worth reacting to, which the algorithms reward.</td></tr><tr><td><b>Average retention</b></td><td>Average of (avg view time ÷ video length)</td><td>≥ 50%</td><td>Video Editor</td><td>Videos people finish get shown to more people.</td></tr><tr><td><b>Followers gained</b></td><td>Σ followers gained</td><td>≥ 1,800 per month</td><td>Marketing Manager</td><td>Turns one-time viewers into an audience.</td></tr><tr><td><b>Posts published</b></td><td>Count of posts</td><td>≥ 30 per month</td><td>Content Lead</td><td>Consistency. Gaps cost reach.</td></tr></tbody></table></div>
+  </section>
+
+  <section id="prepare">
+    <div class="sec-head"><span class="num">STEP 2</span><h2>Prepare: access the data with SQL</h2></div>
+    <p class="sec-intro">One export per month from the platforms' analytics, merged into one SQLite table. Every post has its timestamp, format, hook type, length and results after 7 days.</p>
+    <div class="grid-2">
+      <div>
+        <dl class="kv card glass">
+          <dt>Source</dt><dd>Social analytics database, table posts_raw</dd>
+          <dt>Period</dt><dd>1 Jun – 29 Nov 2026</dd>
+          <dt>Grain</dt><dd>1 row = 1 post (results at 7 days)</dd>
+          <dt>Raw rows</dt><dd>216</dd>
+        </dl>
+        <h3 class="sub">Extraction query</h3>
+        <pre class="sql"><code><span class="kw">SELECT</span> post_id, posted_at, platform, format, hook_type,
+       length_sec, views, avg_view_sec,
+       likes, comments, shares, saves, followers_gained
+<span class="kw">FROM</span> posts_raw
+<span class="kw">WHERE</span> posted_at &gt;= <span class="str">'2026-06-01'</span>
+<span class="kw">ORDER BY</span> posted_at;</code></pre>
+      </div>
+      <div><div class="tbl-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody><tr><td><code>post_id</code></td><td>TEXT</td><td>Unique post ID</td></tr><tr><td><code>posted_at</code></td><td>TEXT</td><td>Date and time posted (Manila time)</td></tr><tr><td><code>platform</code></td><td>TEXT</td><td>TikTok, Facebook Reels, YouTube Shorts</td></tr><tr><td><code>format / hook_type</code></td><td>TEXT</td><td>Content type and the opening line style</td></tr><tr><td><code>length_sec</code></td><td>INTEGER</td><td>Video length in seconds</td></tr><tr><td><code>views / avg_view_sec</code></td><td>INTEGER / TEXT</td><td>Views and average watch time</td></tr><tr><td><code>likes, comments, shares, saves</code></td><td>INTEGER</td><td>Engagement counts</td></tr><tr><td><code>followers_gained</code></td><td>INTEGER</td><td>New followers from the post</td></tr></tbody></table></div></div>
+    </div>
+  </section>
+
+  <section id="process">
+    <div class="sec-head"><span class="num">STEP 3</span><h2>Process: clean and check the data</h2></div>
+    <p class="sec-intro">The raw export had 5 types of problems. Each one was fixed in SQL, and nothing was edited by hand, so the cleaning can be repeated on next month's data. <b>216 raw rows → 205 clean rows.</b></p>
+    <div class="tbl-wrap"><table><thead><tr><th>Issue found</th><th class="num">Rows affected</th><th>Fix applied</th></tr></thead><tbody><tr><td>Platform names typed inconsistently (&#x27;FB Reels&#x27;, &#x27;tiktok&#x27;, &#x27;YT Shorts&#x27;)</td><td class="num">25</td><td>Mapped to TikTok / Facebook Reels / YouTube Shorts with LIKE rules</td></tr><tr><td>Average watch time exported as &#x27;m:ss&#x27; text instead of seconds</td><td class="num">20</td><td>Split on &#x27;:&#x27; and converted to seconds</td></tr><tr><td>Posts exported twice (same post ID)</td><td class="num">8</td><td>Kept one row per post_id with ROW_NUMBER()</td></tr><tr><td>Views missing (export glitch)</td><td class="num">3</td><td>Excluded from the analysis. Rates can&#x27;t be computed without views. Logged for re-export.</td></tr><tr><td>Date, month and hour packed into one timestamp</td><td class="num">216</td><td>Split with date() and strftime() for monthly and hourly analysis</td></tr></tbody></table></div>
+    <details class="data-table"><summary>Show the cleaning SQL</summary><pre class="sql"><code><span class="cm">-- Step 3: clean social media export -&gt; posts</span>
+<span class="kw">DROP TABLE IF EXISTS</span> posts;
+<span class="kw">CREATE TABLE</span> posts <span class="kw">AS</span>
+<span class="kw">WITH</span> fixed <span class="kw">AS</span> (
+  <span class="kw">SELECT</span> post_id,
+         date(posted_at)                         <span class="kw">AS</span> post_date,
+         <span class="kw">strftime</span>(<span class="str">'%Y-%m'</span>, posted_at)            <span class="kw">AS</span> month,
+         <span class="kw">CAST</span>(<span class="kw">strftime</span>(<span class="str">'%H'</span>, posted_at) <span class="kw">AS</span> <span class="kw">INTEGER</span>) <span class="kw">AS</span> post_hour,
+         <span class="cm">-- 1. platform names typed 4 ways -&gt; 3 official names</span>
+         <span class="kw">CASE</span> <span class="kw">WHEN</span> <span class="kw">LOWER</span>(platform) <span class="kw">LIKE</span> <span class="str">'%tik%'</span>                              <span class="kw">THEN</span> <span class="str">'TikTok'</span>
+              <span class="kw">WHEN</span> <span class="kw">LOWER</span>(platform) <span class="kw">LIKE</span> <span class="str">'%fb%'</span> <span class="kw">OR</span> <span class="kw">LOWER</span>(platform) <span class="kw">LIKE</span> <span class="str">'%facebook%'</span> <span class="kw">THEN</span> <span class="str">'Facebook Reels'</span>
+              <span class="kw">WHEN</span> <span class="kw">LOWER</span>(platform) <span class="kw">LIKE</span> <span class="str">'%yt%'</span> <span class="kw">OR</span> <span class="kw">LOWER</span>(platform) <span class="kw">LIKE</span> <span class="str">'%youtube%'</span>  <span class="kw">THEN</span> <span class="str">'YouTube Shorts'</span> <span class="kw">END</span> <span class="kw">AS</span> platform,
+         format, hook_type, length_sec, views,
+         <span class="cm">-- 2. watch time sometimes exported as &#x27;m:ss&#x27; text -&gt; seconds</span>
+         <span class="kw">CASE</span> <span class="kw">WHEN</span> avg_view_sec <span class="kw">LIKE</span> <span class="str">'%:%'</span>
+              <span class="kw">THEN</span> <span class="kw">CAST</span>(<span class="kw">substr</span>(avg_view_sec, 1, instr(avg_view_sec, <span class="str">':'</span>) - 1) <span class="kw">AS</span> <span class="kw">INTEGER</span>) * 60
+                 + <span class="kw">CAST</span>(<span class="kw">substr</span>(avg_view_sec, instr(avg_view_sec, <span class="str">':'</span>) + 1) <span class="kw">AS</span> <span class="kw">INTEGER</span>)
+              <span class="kw">ELSE</span> <span class="kw">CAST</span>(avg_view_sec <span class="kw">AS</span> <span class="kw">REAL</span>) <span class="kw">END</span> <span class="kw">AS</span> avg_view_sec,
+         likes, comments, shares, saves, followers_gained,
+         <span class="cm">-- 3. posts exported twice</span>
+         <span class="kw">ROW_NUMBER</span>() <span class="kw">OVER</span> (<span class="kw">PARTITION BY</span> post_id <span class="kw">ORDER BY</span> rowid) <span class="kw">AS</span> copy_no
+  <span class="kw">FROM</span> posts_raw
+)
+<span class="kw">SELECT</span> post_id, post_date, month, post_hour, platform, format, hook_type, length_sec, views, avg_view_sec,
+       <span class="kw">ROUND</span>(1.0 * avg_view_sec / length_sec, 4)               <span class="kw">AS</span> retention,
+       likes, comments, shares, saves,
+       likes + comments + shares                               <span class="kw">AS</span> engagements,
+       <span class="kw">ROUND</span>(1.0 * (likes + comments + shares) / views, 5)     <span class="kw">AS</span> engagement_rate,
+       followers_gained
+<span class="kw">FROM</span> fixed
+<span class="kw">WHERE</span> copy_no = 1
+  <span class="kw">AND</span> views <span class="kw">IS</span> <span class="kw">NOT</span> <span class="kw">NULL</span>          <span class="cm">-- 4. views missing in the export: can&#x27;t compute rates, excluded</span>
+<span class="kw">ORDER BY</span> post_date, post_id;</code></pre></details>
+  </section>
+
+  <section id="analyze">
+    <div class="sec-head"><span class="num">STEP 4</span><h2>Analyze: what happened</h2><span class="type-tag">Descriptive analytics</span></div>
+    <p class="sec-intro">KPI dashboard. The filters change every tile and chart below them. Status uses the targets from Step 1: <span class="status good">On target</span> <span class="status warning">Near target</span> <span class="status critical">Off target</span></p>
+    
+    <div class="filters" role="group" aria-label="Dashboard filters">
+      <label>Report month <select id="f-month"></select></label>
+      <label>Platform <select id="f-plat"><option value="all">All platforms</option></select></label>
+      <span class="scope" id="f-scope"></span>
+    </div>
+    <div class="kpis" id="kpi-tiles"></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="chart-card" style="grid-column:1/-1;">
+        <h4>Views by month</h4><p class="sub">Total views per platform</p>
+        <div class="legend" id="lg-v"></div>
+        <div class="chart-box"><canvas id="c-v" role="img" aria-label="Views by month and platform"></canvas></div>
+        <details class="data-table"><summary>Show data</summary><div id="t-v"></div></details>
+      </div>
+      <div class="chart-card">
+        <h4>Retention vs video length</h4><p class="sub">Each dot is one post in the selected month. Shorter videos are watched further.</p>
+        <div class="legend" id="lg-s"></div>
+        <div class="chart-box"><canvas id="c-s" role="img" aria-label="Retention vs video length"></canvas></div>
+        <details class="data-table"><summary>Show data</summary><div id="t-s"></div></details>
+      </div>
+      <div class="chart-card">
+        <h4>Engagement rate by format</h4><p class="sub">Selected month and platform. Grey line = 4.5% target.</p>
+        <div class="chart-box"><canvas id="c-f" role="img" aria-label="Engagement rate by format"></canvas></div>
+        <details class="data-table"><summary>Show data</summary><div id="t-f"></div></details>
+      </div>
+    </div>
+    <h3 class="sub">What the dashboard says (Jun–Nov 2026)</h3>
+    <ul class="insights"><li>November has the best engagement rate so far, <b>4.95%</b>. That is the first month above the 4.5% target.</li><li><b>October views fell 32%</b> vs September. Posts dropped from 41 to 27, while views per post held (11,995 vs 11,625). It was a volume problem, not a quality problem.</li><li>TikTok brings the most reach (14,620 views per post). YouTube Shorts has the best retention (58.5%).</li><li><b>Story</b> posts engage best (4.74%). <b>Product / UGC</b> posts engage worst (3.1%).</li><li>In the scatter chart, retention falls steadily as videos get longer, on every platform.</li></ul>
+  </section>
+
+  <section id="hypotheses">
+    <div class="sec-head"><span class="num">STEP 4B</span><h2>Analyze: why it happened</h2><span class="type-tag">Diagnostic analytics · hypothesis testing</span></div>
+    <p class="sec-intro">Each hypothesis is a belief the content team holds. I tested it with post-level data, like an A/B test after the fact: a Welch t-test at 5% significance, one post = one observation.</p>
+    
+      <article class="hyp glass" id="h1">
+        <div>
+          <p class="hid">H1 · supported</p>
+          <h3>Short videos (35 seconds or less) keep viewers watching longer.</h3>
+          <dl><dt>Why we think so</dt><dd>Editors noticed people drop off in the second half of long videos.</dd><dt>Test</dt><dd>Welch t-test on retention per post: ≤ 35 s vs > 35 s.</dd><dt>Result</dt><dd>66.5% vs 46.6% retention (p < 0.001).</dd><dt>Data</dt><dd>75 short posts, 130 long posts</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> Only 37% of posts are 35 s or less. Making that the default lifts the retention KPI and how far the algorithm pushes each video.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Retention: short vs long</h4>
+          <p class="sub">Retention per post. Dot = mean, bar = 95% confidence interval. Bars that don't overlap mean a real difference.</p>
+          <div class="chart-box short"><canvas id="h1-chart" role="img" aria-label="Retention: short vs long"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h1"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h2">
+        <div>
+          <p class="hid">H2 · supported</p>
+          <h3>Opening with a question earns a higher engagement rate than other hooks.</h3>
+          <dl><dt>Why we think so</dt><dd>Question hooks invite comments.</dd><dt>Test</dt><dd>Welch t-test on engagement rate per post: question vs other hooks.</dd><dt>Result</dt><dd>4.76% vs 4.08% (p = 0.009).</dd><dt>Data</dt><dd>52 question-hook posts, 153 others</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> Only 25% of posts use a question hook today. Writing it into the script template is a free fix.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Engagement rate: question hook vs others</h4>
+          <p class="sub">Engagement rate per post. Dot = mean, bar = 95% confidence interval. Bars that don't overlap mean a real difference.</p>
+          <div class="chart-box short"><canvas id="h2-chart" role="img" aria-label="Engagement rate: question hook vs others"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h2"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h3">
+        <div>
+          <p class="hid">H3 · supported</p>
+          <h3>Posting between 7 and 9 PM gets more views.</h3>
+          <dl><dt>Why we think so</dt><dd>The audience is mostly working adults in Manila.</dd><dt>Test</dt><dd>Welch t-test on log(views) per post: 7–9 PM vs other times. Log because a few viral posts would distort a plain average.</dd><dt>Result</dt><dd>Typical post: 10,291 vs 8,228 views, +25% (p = 0.018).</dd><dt>Data</dt><dd>80 posts at 7–9 PM, 125 at other times</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> 61% of posts go out at other times. Moving half of them to 7–9 PM adds roughly <b>29,214 views a month</b>.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Typical views per post by time slot</h4>
+          <p class="sub">Geometric mean of views per post</p>
+          <div class="chart-box short"><canvas id="h3-chart" role="img" aria-label="Typical views per post by time slot"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h3"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h4">
+        <div>
+          <p class="hid">H4 · not supported</p>
+          <h3>TikTok has a higher engagement rate, so we should move effort to TikTok.</h3>
+          <dl><dt>Why we think so</dt><dd>TikTok gets the most views, so the team assumed it also gets the best engagement.</dd><dt>Test</dt><dd>Welch t-test on engagement rate per post: TikTok vs Facebook + YouTube.</dd><dt>Result</dt><dd>4.15% vs 4.32% (p = 0.370). No real difference.</dd><dt>Data</dt><dd>82 TikTok posts, 123 others</dd></dl>
+          <div class="verdict"><span class="status critical">Not supported</span></div>
+          <p class="sowhat"><b>So what:</b> TikTok wins on <b>reach</b> (14,620 avg views vs 9,103 on YouTube), not on engagement. Keep all three platforms and judge TikTok on views.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Engagement rate: TikTok vs others</h4>
+          <p class="sub">Engagement rate per post. Dot = mean, bar = 95% confidence interval. Bars that don't overlap mean a real difference.</p>
+          <div class="chart-box short"><canvas id="h4-chart" role="img" aria-label="Engagement rate: TikTok vs others"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h4"></div></details>
+        </div>
+      </article>
+  </section>
+
+  
+
+  <section id="report">
+    <div class="sec-head"><span class="num">STEP 5</span><h2>Share: a recurring report, not a one-off</h2></div>
+    <p class="sec-intro">Marketing gets this as a weekly performance check and a monthly KPI report. The dashboard opens on the latest month and compares it with the month before.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Report</th><th>Department / audience</th><th>Frequency</th><th>Delivered</th><th>What it contains</th></tr></thead><tbody><tr><td><b>Weekly content check</b></td><td>Content Lead + video editors</td><td>Weekly</td><td>Monday 10:00 AM</td><td>Last week&#x27;s posts: views, engagement rate, retention, top and bottom 3 posts</td></tr><tr><td><b>Monthly content KPI report</b></td><td>Marketing Manager</td><td>Monthly</td><td>2nd working day</td><td>All 5 KPIs vs target and last month, by platform, open actions</td></tr><tr><td><b>Posting gap alert</b></td><td>Content Lead</td><td>When fewer than 5 posts in a week</td><td>Friday</td><td>Planned vs published posts this week</td></tr><tr><td><b>Quarterly content strategy review</b></td><td>Marketing Manager + team</td><td>Quarterly</td><td>First week of quarter</td><td>Re-test the hypotheses with new data. Keep, change or drop each rule</td></tr></tbody></table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card glass"><h3>Refresh routine (about 15 minutes)</h3><ol class="insights" style="font-size:14px;color:var(--muted);"><li>Download each platform's 7-day analytics export into <code>posts_raw</code>.</li><li>Run the cleaning SQL. Same rules every time.</li><li>Refresh the Excel workbook and set the month on the Monthly Report sheet.</li><li><b>All validation checks must PASS.</b> Posts with missing views are listed for re-export.</li><li>Send the report with the top 3 posts and one learning for the next month.</li></ol></div>
+      <div class="card glass"><h3>Why it is repeatable</h3><p>The same cleaning SQL, KPI queries and Excel formulas run every period. Nothing is retyped, so this month's numbers are calculated exactly like last month's, and the validation checks catch a bad export before anyone sees it.</p></div>
+    </div>
+  </section>
+
+  <section id="sql">
+    <div class="sec-head"><span class="num">STEP 5B</span><h2>Share: run the SQL yourself</h2></div>
+    <p class="sec-intro">Every number on this page comes from a SQL query on the project database. Pick a query, edit it if you want, and run it. It runs on the real SQLite file in your browser.</p>
+    <div class="sql-lab glass" data-db="files/content.db">
+      <div class="row">
+        <label for="sql-preset" style="font-weight:700;font-size:13px;">Query</label>
+        <select id="sql-preset"></select>
+        <button type="button" class="pill-btn" data-run>Run query</button>
+      </div>
+      <textarea spellcheck="false" aria-label="SQL query"></textarea>
+      <p class="msg" aria-live="polite">Tables: posts (clean), posts_raw (raw export)</p>
+      <div class="result"></div>
+    </div>
+  </section>
+
+  <section id="act">
+    <div class="sec-head"><span class="num">STEP 6</span><h2>Act: the decision</h2><span class="type-tag">Prescriptive analytics</span></div>
+    <p class="sec-intro">Each rule has an owner, a start date and a KPI. The quarterly review re-runs the same tests to check the rules still hold.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Action</th><th>Owner</th><th>Due</th><th>Expected impact</th><th>KPI to track it</th></tr></thead><tbody><tr><td><b>Make 35 seconds the default length; longer only when the story needs it</b></td><td>Video Editor</td><td>From 1 Jan 2027</td><td>Retention 46.6% → 66.5% on posts moved under 35 s</td><td>Average retention ≥ 50%</td></tr><tr><td><b>Open every script with a question hook unless there&#x27;s a reason not to</b></td><td>Content Lead</td><td>From 1 Jan 2027</td><td>Engagement rate 4.08% → 4.76% on changed posts</td><td>Engagement rate ≥ 4.5%</td></tr><tr><td><b>Schedule posts for 7–9 PM Manila time</b></td><td>Social Media Manager</td><td>15 Dec 2026</td><td>~25% more views per post moved to that slot</td><td>Views per post</td></tr><tr><td><b>Keep platform choice based on reach; don&#x27;t shift budget to TikTok for engagement</b></td><td>Marketing Manager</td><td>Now</td><td>Avoids moving budget for a benefit the data doesn&#x27;t show</td><td>Engagement rate by platform</td></tr><tr><td><b>Post at least 30 times a month (October had 27 and views fell 33%)</b></td><td>Content Lead</td><td>Ongoing</td><td>Protects reach. Views per post held steady in October</td><td>Posts published ≥ 30</td></tr></tbody></table></div>
+  </section>
+
+  <section id="validate">
+    <div class="sec-head"><span class="num">STEP 7</span><h2>Validate: accountability for the numbers</h2></div>
+    <p class="sec-intro">A decision is only as good as the numbers behind it. These checks run in SQL and again as live formulas in the Excel workbook. <b>7 of 7 checks pass.</b></p>
+    <div class="tbl-wrap"><table><thead><tr><th>Check</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody><tr><td>Raw rows reconcile: raw = clean + duplicates + posts with no views</td><td>216</td><td>205 + 8 + 3 = 216</td><td><span class="status good">PASS</span></td></tr><tr><td>Every post maps to one of the 3 platforms</td><td>0 unmapped</td><td>0 unmapped</td><td><span class="status good">PASS</span></td></tr><tr><td>No duplicate post IDs after cleaning</td><td>0</td><td>0</td><td><span class="status good">PASS</span></td></tr><tr><td>Retention between 0% and 100% (watch time can&#x27;t exceed length)</td><td>0 rows outside</td><td>0 rows outside</td><td><span class="status good">PASS</span></td></tr><tr><td>Engagements = likes + comments + shares on every row</td><td>0 mismatches</td><td>0 mismatches</td><td><span class="status good">PASS</span></td></tr><tr><td>Post-level data matches the platform analytics export (spot-check every field)</td><td>205 posts match</td><td>205 posts match</td><td><span class="status good">PASS</span></td></tr><tr><td>Monthly views: SQL = independent recalculation = Excel formula</td><td>2,292,557</td><td>2,292,557</td><td><span class="status good">PASS</span></td></tr></tbody></table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card glass"><h3>Assumptions and limitations</h3><ul class="insights" style="font-size:14px;color:var(--muted);"><li>Results are measured 7 days after posting, so every post gets the same window.</li><li>Retention = average view time ÷ video length, as reported by each platform. Platforms count views slightly differently.</li><li>The tests compare posts that were not randomly assigned. A question hook might also go with better topics, so a planned A/B test should confirm H2.</li><li>3 posts with missing views are excluded. They are listed for re-export, not guessed.</li><li>Simulated data built for this portfolio.</li></ul></div>
+      <div class="card glass"><h3>Sign-off</h3><div class="sign"><div><b>Prepared by</b>Robin Sedaya, Data Analyst</div><div><b>Data as of</b>29 Nov 2026</div><div><b>Version</b>1.0</div><div><b>Checks</b>7 of 7 pass</div><div><b>Next review</b>Weekly check, monthly report</div></div></div>
+    </div>
+  </section>
+
+  <section id="downloads">
+    <div class="sec-head"><h2>Downloads</h2></div>
+    <p class="sec-intro">Everything needed to reproduce the analysis.</p>
+    <div class="dl-grid"><a class="dl glass" href="files/content_kpi.xlsx" download><span class="ext">XLSX</span><span><b>Excel workbook</b><span>Monthly report, t-tests and checks as formulas</span></span></a><a class="dl glass" href="files/content_queries.sql" download><span class="ext">SQL</span><span><b>All SQL queries</b><span>Cleaning, KPIs, tests</span></span></a><a class="dl glass" href="files/content.db" download><span class="ext">DB</span><span><b>SQLite database</b><span>Raw and clean tables</span></span></a><a class="dl glass" href="files/content_raw.csv" download><span class="ext">CSV</span><span><b>Raw export</b><span>216 rows, before cleaning</span></span></a><a class="dl glass" href="files/content_clean.csv" download><span class="ext">CSV</span><span><b>Clean posts</b><span>205 posts, after cleaning</span></span></a></div>
+  </section>
+</main>
+
+<footer>
+  <div class="next-links"><a class="pill-btn light" href="production-kpi.html">← Production KPI</a><a class="pill-btn light" href="inventory-kpi.html">← Inventory KPI</a><a class="pill-btn" href="../index.html#contacts">Hire me</a></div>
+  <p>© 2026 Robin Cornelio Sedaya · Data Analyst · Sample project with simulated data.</p>
+</footer>
+
+<script id="sql-presets" type="application/json">[{"title": "Monthly KPIs", "sql": "-- Monthly content KPIs (all platforms)\nSELECT month,\n       COUNT(*)                                             AS posts,\n       SUM(views)                                           AS views,\n       ROUND(100.0 * SUM(engagements) / SUM(views), 2)      AS engagement_rate_pct,\n       ROUND(100.0 * AVG(retention), 1)                     AS avg_retention_pct,\n       SUM(followers_gained)                                AS followers_gained,\n       ROUND(1.0 * SUM(views) / COUNT(*))                   AS views_per_post\nFROM posts\nGROUP BY month\nORDER BY month;"}, {"title": "Platform comparison", "sql": "-- Platform comparison: reach vs engagement vs retention\nSELECT platform, COUNT(*) AS posts,\n       ROUND(AVG(views)) AS avg_views,\n       ROUND(100.0 * SUM(engagements) / SUM(views), 2) AS engagement_rate_pct,\n       ROUND(100.0 * AVG(retention), 1) AS avg_retention_pct\nFROM posts GROUP BY platform ORDER BY avg_views DESC;"}, {"title": "Engagement rate by format", "sql": "-- Engagement rate by content format\nSELECT format, COUNT(*) AS posts, ROUND(100.0 * SUM(engagements) / SUM(views), 2) AS engagement_rate_pct\nFROM posts GROUP BY format ORDER BY engagement_rate_pct DESC;"}, {"title": "H1: short vs long videos", "sql": "-- H1: do short videos (35 s or less) keep viewers longer?\nSELECT CASE WHEN length_sec <= 35 THEN '35 s or less' ELSE 'Over 35 s' END AS length_group,\n       COUNT(*) AS posts, ROUND(100.0 * AVG(retention), 1) AS avg_retention_pct\nFROM posts GROUP BY length_group;"}, {"title": "H2: question hooks", "sql": "-- H2: do question hooks earn more engagement?\nSELECT CASE WHEN hook_type = 'Question' THEN 'Question hook' ELSE 'Other hooks' END AS hook,\n       COUNT(*) AS posts, ROUND(100.0 * AVG(engagement_rate), 2) AS avg_engagement_rate_pct\nFROM posts GROUP BY hook;"}, {"title": "H3: 7\u20139 PM posting slot", "sql": "-- H3: does posting at 7-9 PM get more views?\nSELECT CASE WHEN post_hour BETWEEN 19 AND 21 THEN '7-9 PM' ELSE 'Other times' END AS slot,\n       COUNT(*) AS posts, ROUND(AVG(views)) AS avg_views, ROUND(AVG(ln(views)), 3) AS avg_log_views\nFROM posts GROUP BY slot;"}, {"title": "H4: TikTok engagement", "sql": "-- H4: is TikTok's engagement rate higher than the other platforms?\nSELECT CASE WHEN platform = 'TikTok' THEN 'TikTok' ELSE 'Facebook + YouTube' END AS platform_group,\n       COUNT(*) AS posts, ROUND(100.0 * AVG(engagement_rate), 2) AS avg_engagement_rate_pct\nFROM posts GROUP BY platform_group;"}, {"title": "Top 10 posts", "sql": "-- Top 10 posts by engagement rate (min. 5,000 views)\nSELECT post_id, post_date, platform, format, hook_type, length_sec, views,\n       ROUND(100.0 * engagement_rate, 2) AS engagement_rate_pct, ROUND(100.0 * retention, 1) AS retention_pct\nFROM posts WHERE views >= 5000 ORDER BY engagement_rate DESC LIMIT 10;"}, {"title": "Validation: raw vs clean", "sql": "-- Validation: raw export vs clean posts\nSELECT (SELECT COUNT(*) FROM posts_raw)                                   AS raw_rows,\n       (SELECT COUNT(*) - COUNT(DISTINCT post_id) FROM posts_raw)         AS duplicate_rows,\n       (SELECT COUNT(DISTINCT post_id) FROM posts_raw WHERE views IS NULL) AS posts_missing_views,\n       (SELECT COUNT(*) FROM posts)                                       AS clean_posts,\n       (SELECT COUNT(*) FROM posts WHERE platform IS NULL)                AS unmapped_platforms,\n       (SELECT COUNT(*) FROM posts WHERE retention > 1 OR retention <= 0) AS impossible_retention;"}, {"title": "Raw data problems (before cleaning)", "sql": "-- Peek at the messy raw export\nSELECT * FROM posts_raw\nWHERE platform NOT IN ('TikTok', 'Facebook Reels', 'YouTube Shorts') OR avg_view_sec LIKE '%:%' OR views IS NULL\n   OR post_id IN (SELECT post_id FROM posts_raw GROUP BY post_id HAVING COUNT(*) > 1)\nLIMIT 60;"}]</script>
+<script>window.CASE = {"months":["2026-06","2026-07","2026-08","2026-09","2026-10","2026-11"],"monthLabels":["Jun","Jul","Aug","Sep","Oct","Nov"],"platforms":["TikTok","Facebook Reels","YouTube Shorts"],"formats":["Animation","Explainer","Product / UGC","Story","Tutorial"],"rows":[["2026-06","TikTok","Explainer","Bold claim",46,20,11907,348,0.5717,42,"P0001"],["2026-06","YouTube Shorts","Story","Bold claim",19,20,10177,401,0.7368,38,"P0002"],["2026-06","Facebook Reels","Story","Bold claim",35,20,12709,471,0.5429,79,"P0003"],["2026-06","TikTok","Explainer","POV",12,22,20472,747,0.75,111,"P0004"],["2026-06","Facebook Reels","Explainer","Countdown",70,21,7367,294,0.3871,28,"P0005"],["2026-06","Facebook Reels","Product / UGC","Countdown",33,7,3290,91,0.7121,20,"P0006"],["2026-06","Facebook Reels","Animation","Countdown",32,18,7737,189,0.5531,33,"P0008"],["2026-06","Facebook Reels","Story","Countdown",33,12,9286,476,0.5727,50,"P0009"],["2026-06","TikTok","Story","Bold claim",15,20,11938,522,0.7067,38,"P0010"],["2026-06","YouTube Shorts","Animation","POV",74,21,10780,381,0.3919,50,"P0011"],["2026-06","YouTube Shorts","Animation","Bold claim",90,19,23550,777,0.3267,76,"P0012"],["2026-06","Facebook Reels","Tutorial","Question",35,20,9501,397,0.6657,62,"P0013"],["2026-06","Facebook Reels","Tutorial","POV",55,18,3490,175,0.3073,8,"P0014"],["2026-06","TikTok","Story","POV",44,8,15108,771,0.5227,102,"P0015"],["2026-06","YouTube Shorts","Story","Bold claim",41,17,5276,220,0.6268,26,"P0016"],["2026-06","YouTube Shorts","Tutorial","Countdown",23,21,8348,195,0.6522,45,"P0017"],["2026-06","YouTube Shorts","Explainer","Question",21,19,4102,124,0.6714,16,"P0018"],["2026-06","YouTube Shorts","Story","Bold claim",65,19,19786,661,0.4492,50,"P0019"],["2026-06","Facebook Reels","Explainer","Countdown",34,22,1979,81,0.5824,11,"P0020"],["2026-06","Facebook Reels","Story","Question",23,18,7561,388,0.5739,43,"P0021"],["2026-06","Facebook Reels","Animation","POV",90,7,7354,330,0.2,12,"P0022"],["2026-06","TikTok","Story","POV",90,13,3656,131,0.2756,13,"P0023"],["2026-06","TikTok","Explainer","Bold claim",38,7,15631,478,0.5263,90,"P0024"],["2026-06","TikTok","Explainer","Bold claim",60,13,4356,133,0.5083,20,"P0026"],["2026-06","Facebook Reels","Explainer","Question",76,17,7592,376,0.3132,12,"P0027"],["2026-06","Facebook Reels","Explainer","Question",90,21,18517,671,0.2633,51,"P0028"],["2026-06","Facebook Reels","Tutorial","Countdown",62,13,3708,104,0.4661,6,"P0029"],["2026-06","TikTok","Story","POV",34,21,7764,302,0.6176,49,"P0030"],["2026-06","TikTok","Explainer","Question",12,13,6161,246,0.7167,43,"P0031"],["2026-06","Facebook Reels","Tutorial","Bold claim",90,13,4169,103,0.2678,15,"P0032"],["2026-06","YouTube Shorts","Animation","Question",26,13,4985,273,0.6615,27,"P0033"],["2026-06","TikTok","Tutorial","Question",38,21,12978,504,0.5737,53,"P0034"],["2026-06","YouTube Shorts","Tutorial","POV",12,21,2113,69,0.825,13,"P0035"],["2026-06","YouTube Shorts","Story","Bold claim",90,12,3231,136,0.4289,7,"P0036"],["2026-07","TikTok","Explainer","POV",43,18,25456,529,0.614,154,"P0037"],["2026-07","TikTok","Tutorial","Question",59,7,6072,229,0.4678,16,"P0038"],["2026-07","Facebook Reels","Animation","Bold claim",37,21,12259,482,0.5,27,"P0039"],["2026-07","Facebook Reels","Explainer","Countdown",54,20,3047,76,0.5074,17,"P0040"],["2026-07","Facebook Reels","Animation","Countdown",25,18,17530,836,0.68,60,"P0041"],["2026-07","TikTok","Explainer","Question",33,19,4060,334,0.6061,27,"P0042"],["2026-07","TikTok","Product / UGC","Question",59,20,16196,524,0.3763,51,"P0043"],["2026-07","TikTok","Story","POV",63,8,19036,633,0.4254,65,"P0044"],["2026-07","TikTok","Product / UGC","Countdown",31,12,9085,297,0.6774,60,"P0045"],["2026-07","TikTok","Tutorial","Question",19,12,4974,156,0.6316,19,"P0046"],["2026-07","TikTok","Animation","Bold claim",56,8,13684,597,0.4643,27,"P0047"],["2026-07","Facebook Reels","Animation","Countdown",25,21,8942,410,0.636,24,"P0048"],["2026-07","TikTok","Product / UGC","Bold claim",47,13,8626,128,0.5128,28,"P0049"],["2026-07","Facebook Reels","Animation","Bold claim",60,8,3210,157,0.47,6,"P0050"],["2026-07","TikTok","Story","Countdown",61,21,18102,731,0.4311,50,"P0051"],["2026-07","TikTok","Animation","Countdown",90,18,10403,509,0.12,35,"P0052"],["2026-07","TikTok","Tutorial","POV",14,19,18278,923,0.7143,127,"P0053"],["2026-07","Facebook Reels","Animation","Countdown",41,12,9037,276,0.578,53,"P0054"],["2026-07","Facebook Reels","Explainer","Bold claim",75,20,3758,140,0.3253,7,"P0055"],["2026-07","Facebook Reels","Explainer","POV",62,12,13442,1028,0.5194,32,"P0056"],["2026-07","YouTube Shorts","Story","POV",29,17,16381,830,0.6552,47,"P0057"],["2026-07","TikTok","Animation","Countdown",83,8,8049,206,0.353,15,"P0058"],["2026-07","YouTube Shorts","Explainer","POV",54,17,5819,294,0.4481,24,"P0059"],["2026-07","TikTok","Story","Countdown",33,8,8911,447,0.5909,48,"P0060"],["2026-07","Facebook Reels","Animation","Bold claim",44,22,8673,551,0.4636,30,"P0061"],["2026-07","TikTok","Story","Countdown",77,18,16764,612,0.3455,77,"P0062"],["2026-07","Facebook Reels","Explainer","POV",18,12,14130,394,0.7111,89,"P0063"],["2026-07","YouTube Shorts","Animation","Bold claim",23,19,12161,514,0.8304,79,"P0064"],["2026-07","Facebook Reels","Tutorial","Bold claim",12,19,5874,283,0.6583,22,"P0065"],["2026-07","YouTube Shorts","Tutorial","POV",45,21,4547,196,0.5778,21,"P0066"],["2026-07","TikTok","Story","Bold claim",36,13,4184,223,0.6417,26,"P0067"],["2026-07","Facebook Reels","Story","Bold claim",52,21,11817,374,0.3846,41,"P0068"],["2026-07","TikTok","Product / UGC","Bold claim",39,17,6976,180,0.5256,49,"P0069"],["2026-08","TikTok","Story","Question",31,17,4413,193,0.7161,13,"P0070"],["2026-08","YouTube Shorts","Animation","Bold claim",33,8,5320,247,0.6909,37,"P0071"],["2026-08","TikTok","Explainer","Question",12,21,45769,1533,0.8,263,"P0072"],["2026-08","YouTube Shorts","Explainer","Question",40,19,8672,431,0.6025,45,"P0073"],["2026-08","YouTube Shorts","Tutorial","Bold claim",70,20,11689,358,0.4143,45,"P0074"],["2026-08","Facebook Reels","Story","Countdown",23,8,4739,175,0.6,15,"P0075"],["2026-08","YouTube Shorts","Animation","POV",75,13,6128,268,0.4307,10,"P0076"],["2026-08","YouTube Shorts","Explainer","Countdown",48,7,3890,124,0.6104,13,"P0077"],["2026-08","TikTok","Explainer","Bold claim",82,20,13900,403,0.2622,45,"P0078"],["2026-08","TikTok","Animation","POV",13,20,22919,986,0.7308,148,"P0079"],["2026-08","TikTok","Tutorial","Countdown",73,19,16322,623,0.3466,77,"P0080"],["2026-08","Facebook Reels","Story","Bold claim",30,13,5472,260,0.5533,13,"P0081"],["2026-08","TikTok","Animation","Bold claim",68,12,13719,1119,0.3118,23,"P0082"],["2026-08","TikTok","Story","POV",60,8,6708,251,0.4067,21,"P0083"],["2026-08","Facebook Reels","Animation","Question",90,17,2367,87,0.3322,9,"P0084"],["2026-08","Facebook Reels","Product / UGC","Question",33,7,4765,139,0.6909,23,"P0085"],["2026-08","YouTube Shorts","Animation","Countdown",70,19,9712,375,0.42,16,"P0086"],["2026-08","TikTok","Product / UGC","Question",64,20,6304,150,0.3937,23,"P0087"],["2026-08","Facebook Reels","Tutorial","Question",42,22,8044,525,0.5643,53,"P0088"],["2026-08","YouTube Shorts","Product / UGC","Countdown",65,20,7105,197,0.5123,47,"P0089"],["2026-08","Facebook Reels","Animation","Countdown",73,7,14561,466,0.3562,52,"P0090"],["2026-08","TikTok","Animation","POV",42,19,13121,615,0.5,72,"P0091"],["2026-08","TikTok","Tutorial","Countdown",12,21,17679,553,0.6417,112,"P0092"],["2026-08","TikTok","Explainer","Countdown",61,7,26187,1101,0.4361,72,"P0093"],["2026-08","Facebook Reels","Explainer","Bold claim",76,19,21543,746,0.4566,63,"P0094"],["2026-08","Facebook Reels","Explainer","Countdown",52,13,11626,264,0.5231,50,"P0095"],["2026-08","TikTok","Product / UGC","POV",15,19,30353,634,0.7133,143,"P0096"],["2026-08","TikTok","Explainer","POV",26,18,7688,211,0.7115,30,"P0097"],["2026-08","Facebook Reels","Explainer","Question",65,12,6235,275,0.38,11,"P0098"],["2026-08","Facebook Reels","Story","Countdown",37,19,4771,261,0.5757,23,"P0099"],["2026-08","Facebook Reels","Explainer","Countdown",37,20,4081,162,0.7216,17,"P0100"],["2026-08","TikTok","Product / UGC","Question",70,22,6257,261,0.3829,22,"P0101"],["2026-08","TikTok","Story","Question",12,18,24977,1657,0.7167,106,"P0102"],["2026-08","Facebook Reels","Story","Countdown",13,12,6861,207,0.6077,46,"P0103"],["2026-08","Facebook Reels","Story","POV",55,8,7586,262,0.5255,23,"P0104"],["2026-09","TikTok","Animation","Question",55,12,11886,581,0.4636,32,"P0105"],["2026-09","Facebook Reels","Animation","Countdown",31,13,7309,303,0.7323,52,"P0106"],["2026-09","TikTok","Tutorial","Bold claim",37,7,25898,1091,0.5459,162,"P0107"],["2026-09","Facebook Reels","Explainer","Bold claim",37,22,5761,293,0.6162,38,"P0108"],["2026-09","TikTok","Tutorial","POV",43,8,48477,1597,0.6395,223,"P0109"],["2026-09","Facebook Reels","Animation","POV",18,18,5508,207,0.7,38,"P0110"],["2026-09","YouTube Shorts","Story","POV",48,17,10681,475,0.6167,74,"P0112"],["2026-09","Facebook Reels","Tutorial","Question",67,8,15578,609,0.4955,49,"P0113"],["2026-09","Facebook Reels","Story","POV",64,7,11696,404,0.4297,41,"P0114"],["2026-09","TikTok","Product / UGC","Countdown",21,19,29340,1242,0.6667,157,"P0115"],["2026-09","TikTok","Product / UGC","Bold claim",42,20,10109,268,0.5476,41,"P0116"],["2026-09","YouTube Shorts","Story","Countdown",22,13,14010,636,0.7045,93,"P0117"],["2026-09","TikTok","Tutorial","Question",55,17,16557,888,0.4582,69,"P0118"],["2026-09","TikTok","Animation","Question",24,13,18227,528,0.6458,114,"P0119"],["2026-09","TikTok","Story","Bold claim",61,18,7164,368,0.5377,25,"P0120"],["2026-09","YouTube Shorts","Story","POV",41,8,7101,368,0.6244,38,"P0121"],["2026-09","Facebook Reels","Tutorial","Question",54,17,4771,268,0.4722,10,"P0122"],["2026-09","Facebook Reels","Tutorial","Question",63,20,15094,771,0.4444,25,"P0123"],["2026-09","Facebook Reels","Animation","Question",89,20,14477,669,0.2584,30,"P0124"],["2026-09","Facebook Reels","Animation","Question",79,21,9729,540,0.3797,41,"P0125"],["2026-09","YouTube Shorts","Explainer","POV",41,18,10820,443,0.6049,61,"P0126"],["2026-09","YouTube Shorts","Animation","POV",27,21,11001,809,0.6593,36,"P0127"],["2026-09","TikTok","Story","Countdown",18,22,13790,537,0.6944,52,"P0128"],["2026-09","TikTok","Product / UGC","POV",17,21,21080,634,0.6294,84,"P0129"],["2026-09","TikTok","Explainer","Countdown",37,20,9188,412,0.6595,64,"P0130"],["2026-09","Facebook Reels","Story","Question",27,12,6825,341,0.6222,36,"P0131"],["2026-09","YouTube Shorts","Product / UGC","Question",22,13,3481,147,0.6045,14,"P0132"],["2026-09","Facebook Reels","Tutorial","Bold claim",53,21,6397,381,0.4849,28,"P0133"],["2026-09","Facebook Reels","Tutorial","POV",63,19,9956,462,0.5079,55,"P0134"],["2026-09","Facebook Reels","Explainer","Question",19,13,20497,883,0.8,106,"P0135"],["2026-09","Facebook Reels","Explainer","Countdown",44,19,7329,209,0.5273,23,"P0136"],["2026-09","Facebook Reels","Product / UGC","POV",81,12,9833,324,0.363,45,"P0137"],["2026-09","TikTok","Product / UGC","Bold claim",41,17,3781,101,0.5098,13,"P0138"],["2026-09","Facebook Reels","Story","Countdown",28,17,4827,205,0.5607,31,"P0139"],["2026-09","Facebook Reels","Animation","Bold claim",17,21,8256,583,0.6118,21,"P0140"],["2026-09","YouTube Shorts","Animation","POV",19,8,6403,389,0.6895,19,"P0141"],["2026-09","YouTube Shorts","Story","POV",27,20,2372,83,0.7222,8,"P0142"],["2026-09","TikTok","Animation","POV",29,19,3433,217,0.631,21,"P0143"],["2026-09","TikTok","Explainer","Question",58,22,15798,845,0.3966,55,"P0144"],["2026-09","TikTok","Story","POV",26,8,5280,262,0.4885,14,"P0145"],["2026-09","YouTube Shorts","Animation","Bold claim",51,19,6922,256,0.4882,22,"P0146"],["2026-10","YouTube Shorts","Animation","Question",65,12,16756,860,0.5385,50,"P0147"],["2026-10","Facebook Reels","Animation","Countdown",52,18,6075,157,0.4231,20,"P0148"],["2026-10","Facebook Reels","Animation","Bold claim",52,13,7074,306,0.4654,25,"P0149"],["2026-10","YouTube Shorts","Story","Question",70,21,12439,753,0.4229,20,"P0150"],["2026-10","Facebook Reels","Explainer","POV",67,7,5501,235,0.3612,10,"P0151"],["2026-10","Facebook Reels","Story","Countdown",90,19,12522,460,0.2789,46,"P0152"],["2026-10","TikTok","Story","Bold claim",27,22,3822,142,0.6296,20,"P0153"],["2026-10","YouTube Shorts","Story","POV",32,19,50419,2520,0.7531,254,"P0154"],["2026-10","TikTok","Tutorial","Question",31,13,10680,343,0.5935,39,"P0155"],["2026-10","Facebook Reels","Product / UGC","POV",51,18,3863,124,0.4255,13,"P0156"],["2026-10","Facebook Reels","Explainer","Bold claim",45,13,2384,88,0.4933,10,"P0157"],["2026-10","TikTok","Animation","Question",34,19,14932,628,0.6353,97,"P0158"],["2026-10","TikTok","Animation","Bold claim",61,19,8508,364,0.4082,29,"P0159"],["2026-10","Facebook Reels","Tutorial","Question",12,20,5129,226,0.7,30,"P0160"],["2026-10","TikTok","Tutorial","Bold claim",39,22,5214,149,0.5641,18,"P0161"],["2026-10","Facebook Reels","Explainer","Countdown",56,21,6958,176,0.4161,29,"P0162"],["2026-10","TikTok","Story","POV",49,18,9236,629,0.5694,49,"P0163"],["2026-10","TikTok","Tutorial","Countdown",51,17,20110,767,0.4333,56,"P0164"],["2026-10","Facebook Reels","Product / UGC","POV",40,22,10156,315,0.495,35,"P0165"],["2026-10","YouTube Shorts","Story","Bold claim",46,19,10750,493,0.5587,76,"P0166"],["2026-10","Facebook Reels","Story","Countdown",37,8,2731,104,0.7054,18,"P0167"],["2026-10","TikTok","Explainer","Bold claim",58,7,19447,828,0.3845,55,"P0168"],["2026-10","TikTok","Explainer","Bold claim",17,13,9497,404,0.6294,28,"P0169"],["2026-10","TikTok","Story","Countdown",65,13,26208,990,0.4615,76,"P0170"],["2026-10","TikTok","Animation","Bold claim",48,17,15232,673,0.475,37,"P0171"],["2026-10","TikTok","Tutorial","Question",22,13,13639,644,0.6545,81,"P0172"],["2026-10","Facebook Reels","Explainer","POV",12,17,14583,457,0.8333,71,"P0173"],["2026-11","Facebook Reels","Story","Countdown",20,20,17144,1106,0.58,66,"P0174"],["2026-11","TikTok","Story","Question",68,12,13504,804,0.4897,58,"P0175"],["2026-11","Facebook Reels","Product / UGC","Question",61,22,4322,116,0.5131,29,"P0176"],["2026-11","TikTok","Story","Question",34,13,29515,1493,0.6235,194,"P0177"],["2026-11","YouTube Shorts","Animation","POV",25,7,11243,729,0.78,56,"P0178"],["2026-11","YouTube Shorts","Tutorial","Bold claim",42,20,5699,189,0.5738,37,"P0179"],["2026-11","TikTok","Story","POV",29,12,9584,634,0.6414,66,"P0180"],["2026-11","TikTok","Animation","Countdown",49,18,34077,1236,0.5327,138,"P0181"],["2026-11","Facebook Reels","Explainer","Countdown",53,20,6406,280,0.5,35,"P0182"],["2026-11","Facebook Reels","Animation","Question",57,7,13335,895,0.4877,49,"P0183"],["2026-11","YouTube Shorts","Animation","Question",90,21,3907,337,0.2744,16,"P0184"],["2026-11","TikTok","Animation","Countdown",53,21,22385,1151,0.5245,107,"P0185"],["2026-11","YouTube Shorts","Product / UGC","Countdown",90,18,5082,144,0.3189,13,"P0186"],["2026-11","TikTok","Explainer","Bold claim",71,12,22971,943,0.4803,84,"P0187"],["2026-11","Facebook Reels","Product / UGC","POV",60,19,5833,186,0.4367,10,"P0188"],["2026-11","TikTok","Product / UGC","Question",86,7,6658,304,0.2953,25,"P0189"],["2026-11","TikTok","Story","Countdown",51,20,21281,1315,0.4863,41,"P0190"],["2026-11","Facebook Reels","Story","Question",33,20,24778,1380,0.4788,77,"P0191"],["2026-11","Facebook Reels","Tutorial","Countdown",43,12,5842,217,0.507,39,"P0192"],["2026-11","YouTube Shorts","Explainer","Countdown",30,20,6811,219,0.8,39,"P0193"],["2026-11","TikTok","Animation","Bold claim",25,20,24116,1289,0.688,130,"P0194"],["2026-11","TikTok","Tutorial","Question",33,19,9401,434,0.5788,34,"P0195"],["2026-11","Facebook Reels","Explainer","Question",37,19,6306,253,0.5784,30,"P0196"],["2026-11","TikTok","Explainer","POV",48,21,22667,661,0.5146,163,"P0197"],["2026-11","YouTube Shorts","Product / UGC","POV",36,18,2718,164,0.6833,7,"P0198"],["2026-11","Facebook Reels","Animation","Question",53,19,7699,951,0.4396,30,"P0199"],["2026-11","YouTube Shorts","Tutorial","Countdown",61,18,4195,102,0.4672,11,"P0200"],["2026-11","TikTok","Animation","Countdown",48,22,10025,317,0.375,30,"P0201"],["2026-11","YouTube Shorts","Story","POV",34,18,2606,154,0.6,12,"P0202"],["2026-11","TikTok","Story","POV",56,20,10966,573,0.4839,52,"P0203"],["2026-11","Facebook Reels","Story","POV",25,12,14177,706,0.688,61,"P0204"],["2026-11","Facebook Reels","Animation","POV",41,13,24290,1178,0.6561,134,"P0205"],["2026-11","YouTube Shorts","Explainer","Bold claim",25,8,2222,131,0.728,9,"P0206"],["2026-11","Facebook Reels","Tutorial","Question",58,13,2471,90,0.4655,8,"P0207"],["2026-11","Facebook Reels","Product / UGC","Question",37,17,10269,325,0.5946,49,"P0208"]],"cols":["month","platform","format","hook_type","length_sec","post_hour","views","engagements","retention","followers_gained","post_id"],"hyp":[{"id":"h1","labels":["35 s or less","Over 35 s"],"means":[0.665105,0.465801],"ci":[0.01728,0.018869],"n":[75,130],"fmt":"pct1","label":"Retention per post","min":0.2,"max":0.8,"step":0.2},{"id":"h2","labels":["Question hook","Other hooks"],"means":[0.047607,0.040813],"ci":[0.004663,0.001919],"n":[52,153],"fmt":"pct2","label":"Engagement rate per post","min":0.03,"max":0.06,"step":0.01},{"id":"h3","labels":["7\u20139 PM","Other times"],"means":[10291.163905,8227.807715],"ci":[0,0],"n":[80,125],"fmt":"num0","label":"Typical views per post","min":0,"max":12000,"step":1000,"kind":"bars","values":[10291,8228]},{"id":"h4","labels":["TikTok","Facebook + YouTube"],"means":[0.041511,0.043221],"ci":[0.002793,0.002545],"n":[82,123],"fmt":"pct2","label":"Engagement rate per post","min":0.035,"max":0.05,"step":0.005}]};</script>
+<script src="assets/chart.umd.min.js"></script>
+<script src="assets/sql-wasm.js"></script>
+<script src="assets/da.js"></script>
+<script>
+
+(function(){
+  const F = { pct1:(v)=>DA.pct(v,1), pct2:(v)=>DA.pct(v,2), num0:(v)=>DA.num(v,0), num1:(v)=>DA.num(v,1), php:(v)=>DA.php(v) };
+  DA.onRender(() => {
+    (CASE.hyp || []).forEach((h) => {
+      const fmt = F[h.fmt];
+      if (h.kind === 'bars') {
+        const ds = [DA.barDataset(h.label, h.values, DA.css('--series-1'))];
+        if (h.target != null) ds.push(DA.targetDataset('Target', h.target, h.values.length));
+        DA.chart(h.id + '-chart', 'bar', { labels: h.labels, datasets: ds }, { fmt, min: h.min, max: h.max, mode: 'index', indexAxis: h.horizontal ? 'y' : 'x' });
+        const host = document.querySelector('[data-table-for="' + h.id + '"]');
+        if (host && !host.dataset.done) {
+          DA.table(host, [{ label: 'Group', key: 0 }, { label: h.label, value: (r) => fmt(r[1]), num: true }], h.labels.map((l, i) => [l, h.values[i]]));
+          host.dataset.done = '1';
+        }
+        return;
+      }
+      const ciDs = DA.barDataset('95% confidence interval', h.means.map((m, i) => [m - h.ci[i], m + h.ci[i]]), DA.alpha(DA.css('--series-1'), 0.32),
+        { borderSkipped: false, borderRadius: 6, maxBarThickness: 16 });
+      const meanDs = DA.lineDataset('Mean', h.means, DA.css('--series-1'), { showLine: false, pointRadius: 6, pointHoverRadius: 7,
+        pointBorderColor: DA.css('--surface-1'), pointBorderWidth: 2, pointHitRadius: 14 });
+      DA.chart(h.id + '-chart', 'bar', { labels: h.labels, datasets: [ciDs, meanDs] }, { fmt, min: h.min, max: h.max, beginAtZero: false,
+        extra: (o) => { o.scales.y.ticks.stepSize = h.step; o.plugins.tooltip.callbacks.label = (c) => c.datasetIndex === 0
+          ? ' 95% CI ' + fmt(c.raw[0]) + ' – ' + fmt(c.raw[1]) : ' Mean ' + fmt(c.raw) + '  (n = ' + DA.num(h.n[c.dataIndex]) + ')'; } });
+      const host = document.querySelector('[data-table-for="' + h.id + '"]');
+      if (host && !host.dataset.done) {
+        DA.table(host, [{ label: 'Group', key: 0 }, { label: 'Mean', value: (r) => fmt(r[1]), num: true },
+          { label: '95% CI', value: (r) => fmt(r[1] - r[2]) + ' – ' + fmt(r[1] + r[2]), num: true }, { label: 'n', value: (r) => DA.num(r[3]), num: true }],
+          h.labels.map((l, i) => [l, h.means[i], h.ci[i], h.n[i]]));
+        host.dataset.done = '1';
+      }
+    });
+  });
+})();
+
+
+(function(){
+  const C = CASE, ix = Object.fromEntries(C.cols.map((c, i) => [c, i]));
+  const SER = { 'TikTok': '--series-1', 'Facebook Reels': '--series-2', 'YouTube Shorts': '--series-3' };
+  const fm = document.getElementById('f-month'), fp = document.getElementById('f-plat');
+  C.months.slice().reverse().forEach((m, i) => { const o = document.createElement('option'); o.value = m; o.textContent = C.monthLabels[C.months.indexOf(m)] + ' 2026' + (i === 0 ? ' (latest)' : ''); fm.appendChild(o); });
+  { const o = document.createElement('option'); o.value = 'all'; o.textContent = 'Jun–Nov 2026 (all)'; fm.appendChild(o); }
+  C.platforms.forEach((p) => { const o = document.createElement('option'); o.value = p; o.textContent = p; fp.appendChild(o); });
+  const kp = (rows) => { const v = rows.reduce((a, r) => a + r[ix.views], 0), e = rows.reduce((a, r) => a + r[ix.engagements], 0);
+    return { views: v, er: e / v, ret: rows.reduce((a, r) => a + r[ix.retention], 0) / rows.length, fol: rows.reduce((a, r) => a + r[ix.followers_gained], 0), posts: rows.length }; };
+  const TILES = [
+    { k: 'views', label: 'Views', fmt: (v) => DA.compact(v), hero: true, kind: '%', hib: true, t: 'Tracked vs last month' },
+    { k: 'er', label: 'Engagement rate', fmt: (v) => DA.pct(v, 2), target: 0.045, hib: true, band: 0.003, t: 'Target ≥ 4.5%', kind: 'pts' },
+    { k: 'ret', label: 'Average retention', fmt: (v) => DA.pct(v, 1), target: 0.5, hib: true, band: 0.03, t: 'Target ≥ 50%', kind: 'pts' },
+    { k: 'fol', label: 'Followers gained', fmt: (v) => DA.num(v), target: 1800, hib: true, band: 150, t: 'Target ≥ 1,800 / month', kind: '%', monthly: true },
+    { k: 'posts', label: 'Posts published', fmt: (v) => DA.num(v), target: 30, hib: true, band: 3, t: 'Target ≥ 30 / month', kind: '%', monthly: true },
+  ];
+  const host = document.getElementById('kpi-tiles');
+  TILES.forEach((t) => { const d = document.createElement('div'); d.className = 'kpi' + (t.hero ? ' hero-kpi' : '');
+    d.innerHTML = '<div class="label"></div><div class="value"></div><div class="delta"></div><div class="target"></div><span></span>';
+    d.querySelector('.label').textContent = t.label; d.querySelector('.target').textContent = t.t; t.el = d; host.appendChild(d); });
+  function render() {
+    const M = fm.value, Pl = fp.value;
+    const scoped = C.rows.filter((r) => Pl === 'all' || r[ix.platform] === Pl);
+    const rows = scoped.filter((r) => M === 'all' || r[ix.month] === M);
+    const mi = C.months.indexOf(M), prev = mi > 0 ? kp(scoped.filter((r) => r[ix.month] === C.months[mi - 1])) : null, k = kp(rows);
+    document.getElementById('f-scope').textContent = (Pl === 'all' ? 'All platforms' : Pl) + ' · ' + rows.length + ' posts';
+    TILES.forEach((t) => {
+      t.el.querySelector('.value').textContent = t.fmt(k[t.k]);
+      DA.delta(t.el.querySelector('.delta'), k[t.k], prev ? prev[t.k] : null, t.hib, t.kind, prev ? C.monthLabels[mi - 1] : '');
+      const sp = t.el.querySelector('span');
+      // monthly targets only apply to a single month, all platforms
+      if (t.target != null && !(t.monthly && (M === 'all' || Pl !== 'all'))) DA.setStatus(sp, DA.rag(k[t.k], t.target, t.hib, t.band)); else { sp.className = ''; sp.textContent = ''; }
+    });
+    const shown = Pl === 'all' ? C.platforms : [Pl];
+    const vds = shown.map((p) => DA.lineDataset(p, C.months.map((m) => kp(C.rows.filter((r) => r[ix.platform] === p && r[ix.month] === m)).views), DA.css(SER[p]), { pointRadius: 3 }));
+    DA.chart('c-v', 'line', { labels: C.monthLabels, datasets: vds }, { fmt: (v) => DA.compact(v) });
+    DA.legend(document.getElementById('lg-v'), shown.map((p) => ({ label: p, color: DA.css(SER[p]), line: true })));
+    DA.table(document.getElementById('t-v'), [{ label: 'Month', key: 0 }].concat(shown.map((p, i) => ({ label: p, value: (r) => DA.num(r[i + 1]), num: true }))),
+      C.months.map((m, j) => [C.monthLabels[j]].concat(vds.map((d) => d.data[j]))));
+    const sds = shown.map((p) => ({ type: 'scatter', label: p, data: rows.filter((r) => r[ix.platform] === p).map((r) => ({ x: r[ix.length_sec], y: r[ix.retention] })),
+      backgroundColor: DA.css(SER[p]), borderColor: DA.css('--surface-1'), borderWidth: 2, pointRadius: 5, pointHoverRadius: 7, pointHitRadius: 12 }));
+    DA.chart('c-s', 'scatter', { datasets: sds }, { fmt: (v) => DA.pct(v, 0), min: 0, max: 1, mode: 'nearest', intersect: true,
+      extra: (o) => { o.scales.x = { type: 'linear', min: 0, max: 95, grid: { color: DA.css('--grid') }, border: { color: DA.css('--axis') },
+        title: { display: true, text: 'Video length (seconds)', color: DA.css('--text-2'), font: { family: 'Poppins', size: 11 } },
+        ticks: { color: DA.css('--text-2'), font: { family: 'Poppins', size: 11 } } };
+        o.plugins.tooltip.callbacks.label = (c) => ' ' + DA.pct(c.raw.y, 0) + ' retention · ' + c.raw.x + ' s  ' + c.dataset.label; } });
+    DA.legend(document.getElementById('lg-s'), shown.map((p) => ({ label: p, color: DA.css(SER[p]) })));
+    DA.table(document.getElementById('t-s'), [{ label: 'Post', value: (r) => r[ix.post_id] }, { label: 'Platform', value: (r) => r[ix.platform] }, { label: 'Length', value: (r) => r[ix.length_sec] + ' s', num: true }, { label: 'Retention', value: (r) => DA.pct(r[ix.retention], 1), num: true }], rows);
+    const fr = C.formats.map((f) => [f, kp(rows.filter((r) => r[ix.format] === f))]).filter((x) => x[1].posts > 0).sort((a, b) => b[1].er - a[1].er);
+    DA.chart('c-f', 'bar', { labels: fr.map((x) => x[0]), datasets: [DA.barDataset('Engagement rate', fr.map((x) => x[1].er), DA.css('--series-1')), DA.targetDataset('Target', 0.045, fr.length)] },
+      { indexAxis: 'y', fmt: (v) => DA.pct(v, 2), tickFmt: (v) => DA.pct(v, 0), mode: 'index' });
+    DA.table(document.getElementById('t-f'), [{ label: 'Format', key: 0 }, { label: 'Posts', value: (r) => r[1].posts, num: true }, { label: 'Engagement rate', value: (r) => DA.pct(r[1].er, 2), num: true }], fr);
+  }
+  fm.addEventListener('change', render); fp.addEventListener('change', render); DA.onRender(render);
+})();
+
+DA.sqlLab(document.querySelector('.sql-lab'));
+</script>
+</body>
+</html>
