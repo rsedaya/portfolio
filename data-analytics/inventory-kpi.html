@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory KPI: what to order, and where cash is stuck | Robin Sedaya, Data Analyst</title>
+<meta name="description" content="Data analytics case study: inventory KPIs, ABC analysis, reorder points, forecast accuracy and hypothesis tests with SQL and Excel.">
+<meta name="author" content="Robin Cornelio Sedaya">
+<link rel="icon" href="../profile.png">
+<script>(function(){var t=null;try{t=localStorage.getItem('theme');}catch(e){}if(!t)t=window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);})();</script>
+<link rel="stylesheet" href="assets/da.css">
+</head>
+<body>
+<header>
+  <div class="bar glass">
+    <a class="logo" href="../index.html#analytics" aria-label="Back to Robin Sedaya's portfolio">RCS</a>
+    <nav aria-label="Case study">
+      <a class="key" href="../index.html#analytics">← All projects</a>
+      <a class="key" href="#analyze">Dashboard</a>
+      <a class="key" href="#hypotheses">Hypotheses</a>
+      <a class="key" href="#act">Decision</a>
+      <a class="key" href="#downloads">Downloads</a>
+    </nav>
+    <button class="theme-toggle key" id="themeToggle" aria-label="Toggle light and dark theme">
+      <svg class="icon-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <p class="eyebrow">Case study 02 · Supply chain · SQL + Excel</p>
+    <h1>Inventory KPI: what to order, and where cash is stuck</h1>
+    <p class="lead">A factory stores 30 materials, from copper wire to spare parts. Purchasing needs a <b>weekly order list it can trust</b>, and Finance wants to know <b>how much cash is stuck on the shelves</b>.</p>
+    <p class="sample-flag">Sample project built on simulated data. No real company data is used.</p>
+    <div class="bluf glass">
+      <h2>The decision, up front</h2>
+      <p class="answer">Order 7 items this week (₱4.75M), expedite Ferrite powder, and freeze buying on 5 overstock items to free about ₱0.77M.</p>
+      <ul><li><b>3 items</b> cannot cover their lead time: Flux paste, Ferrite powder, Servo belt.</li><li>Overstock holds <b>₱771,698</b> above max level. Cutting it creates no new risk (H3).</li><li>The single forecast method fails for consumables, spare parts (H1). Risk is not limited to A items (H2).</li><li>Demand is up about 8% year over year, so the Q1 budget needs to rise (H4).</li></ul>
+    </div>
+    <ol class="stepper" aria-label="Analysis steps"><li><a class="key" href="#ask"><span class="n">1</span>Ask</a></li><li><a class="key" href="#prepare"><span class="n">2</span>Prepare</a></li><li><a class="key" href="#process"><span class="n">3</span>Process</a></li><li><a class="key" href="#analyze"><span class="n">4</span>Analyze</a></li><li><a class="key" href="#report"><span class="n">5</span>Share</a></li><li><a class="key" href="#act"><span class="n">6</span>Act</a></li><li><a class="key" href="#validate"><span class="n">7</span>Validate</a></li></ol>
+  </section>
+
+  <section id="ask">
+    <div class="sec-head"><span class="num">STEP 1</span><h2>Ask: the business question</h2></div>
+    <p class="sec-intro">Before touching data: who needs the answer, what decision it supports, and how success is measured.</p>
+    <div class="grid-3">
+      <div class="card glass"><h3>Stakeholder</h3><p>Purchasing Lead and Warehouse Supervisor, with Finance.</p></div>
+      <div class="card glass"><h3>Business question</h3><p>What do we need to order now, and where is cash tied up in stock we don&#x27;t need?</p></div>
+      <div class="card glass"><h3>Decision to support</h3><p>This week&#x27;s purchase orders, which items to stop buying, and how to forecast from January.</p></div>
+    </div>
+    <h3 class="sub">KPIs and targets</h3>
+    <div class="tbl-wrap"><table><thead><tr><th>KPI</th><th>Formula</th><th>Target</th><th>KPI owner</th><th>Why it matters</th></tr></thead><tbody><tr><td><b>Stock value</b></td><td>Σ on-hand qty × unit cost</td><td>Tracked</td><td>Finance / Warehouse</td><td>Cash tied up on the shelf.</td></tr><tr><td><b>Inventory turns</b></td><td>12-month consumption value ÷ stock value</td><td>≥ 6× per year</td><td>Supply Chain Manager</td><td>How fast stock converts back to cash.</td></tr><tr><td><b>Days of supply</b></td><td>Stock value ÷ (12-month consumption value ÷ 365)</td><td>≤ 60 days</td><td>Supply Chain Manager</td><td>How long current stock lasts at normal use.</td></tr><tr><td><b>Forecast accuracy</b></td><td>1 − Σ|actual − forecast| × cost ÷ Σ actual × cost (last 6 months)</td><td>≥ 85%</td><td>Material Planner</td><td>Bad forecasts cause both stockouts and overstock.</td></tr><tr><td><b>Items at stockout risk</b></td><td>Count where on hand + on order &lt; lead-time demand</td><td>0</td><td>Purchasing Lead</td><td>These stop the production line if not ordered now.</td></tr></tbody></table></div>
+  </section>
+
+  <section id="prepare">
+    <div class="sec-head"><span class="num">STEP 2</span><h2>Prepare: access the data with SQL</h2></div>
+    <p class="sec-intro">Two tables from the warehouse system: the material master (with the month-end stock snapshot) and every issue and return transaction since January 2025.</p>
+    <div class="grid-2">
+      <div>
+        <dl class="kv card glass">
+          <dt>Source</dt><dd>Warehouse database: materials_raw, consumption_raw</dd>
+          <dt>Period</dt><dd>Jan 2025 – Nov 2026 (23 months)</dd>
+          <dt>Grain</dt><dd>1 row = 1 stock transaction</dd>
+          <dt>Raw rows</dt><dd>711</dd>
+        </dl>
+        <h3 class="sub">Extraction query</h3>
+        <pre class="sql"><code><span class="kw">SELECT</span> c.txn_id, c.material_code, c.month, c.qty, c.txn_type,
+       m.description, m.category, m.unit_cost, m.lead_time_days
+<span class="kw">FROM</span> consumption_raw c
+<span class="kw">LEFT JOIN</span> materials_raw m
+  <span class="kw">ON</span> <span class="kw">UPPER</span>(<span class="kw">TRIM</span>(c.material_code)) = <span class="kw">UPPER</span>(<span class="kw">TRIM</span>(m.material_code));</code></pre>
+      </div>
+      <div><div class="tbl-wrap"><table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody><tr><td><code>material_code</code></td><td>TEXT</td><td>Material ID, e.g. RM-1001</td></tr><tr><td><code>category</code></td><td>TEXT</td><td>Raw material, Packaging, Consumables, Spare parts</td></tr><tr><td><code>unit_cost</code></td><td>TEXT → REAL</td><td>Cost per unit in ₱</td></tr><tr><td><code>lead_time_days</code></td><td>INTEGER</td><td>Days from order to delivery</td></tr><tr><td><code>on_hand_qty / on_order_qty</code></td><td>INTEGER</td><td>Stock in the warehouse / already ordered</td></tr><tr><td><code>txn_id</code></td><td>TEXT</td><td>Transaction ID, unique per movement</td></tr><tr><td><code>month</code></td><td>TEXT</td><td>Month of the movement</td></tr><tr><td><code>qty / txn_type</code></td><td>INTEGER / TEXT</td><td>Quantity; ISSUE (+) or RETURN (−)</td></tr></tbody></table></div></div>
+    </div>
+  </section>
+
+  <section id="process">
+    <div class="sec-head"><span class="num">STEP 3</span><h2>Process: clean and check the data</h2></div>
+    <p class="sec-intro">The raw export had 6 types of problems. Each one was fixed in SQL, and nothing was edited by hand, so the cleaning can be repeated on next month's data. <b>711 raw rows → 690 clean rows.</b></p>
+    <div class="tbl-wrap"><table><thead><tr><th>Issue found</th><th class="num">Rows affected</th><th>Fix applied</th></tr></thead><tbody><tr><td>Material codes with lowercase letters or extra spaces (&#x27; rm-1001&#x27;)</td><td class="num">40</td><td>UPPER(TRIM()) so codes join to the material master</td></tr><tr><td>Months written as &#x27;Mar-2025&#x27; instead of &#x27;2025-03&#x27;</td><td class="num">15</td><td>Rebuilt as YYYY-MM with substr() and a month-name lookup</td></tr><tr><td>Same transaction exported twice (same txn_id)</td><td class="num">9</td><td>Kept one copy per txn_id with ROW_NUMBER()</td></tr><tr><td>Returns to stores booked as separate negative rows</td><td class="num">12</td><td>Netted against issues with SUM(qty) per material and month</td></tr><tr><td>Unit cost stored as text with a peso sign (&#x27;₱1,850.00&#x27;)</td><td class="num">6</td><td>REPLACE() the symbol and commas, then CAST to a number</td></tr><tr><td>Category spelled inconsistently (&#x27;PACKAGING&#x27;, &#x27;spare parts &#x27;)</td><td class="num">5</td><td>Mapped to the 4 official categories</td></tr></tbody></table></div>
+    <details class="data-table"><summary>Show the cleaning SQL</summary><pre class="sql"><code><span class="cm">-- Step 3a: material master. Fix text costs and category spelling.</span>
+<span class="kw">DROP TABLE IF EXISTS</span> materials;
+<span class="kw">CREATE TABLE</span> materials <span class="kw">AS</span>
+<span class="kw">SELECT</span> <span class="kw">UPPER</span>(<span class="kw">TRIM</span>(material_code)) <span class="kw">AS</span> material_code,
+       <span class="kw">TRIM</span>(description) <span class="kw">AS</span> description,
+       <span class="kw">CASE</span> <span class="kw">UPPER</span>(<span class="kw">TRIM</span>(category))
+         <span class="kw">WHEN</span> <span class="str">'RAW MATERIAL'</span> <span class="kw">THEN</span> <span class="str">'Raw material'</span>
+         <span class="kw">WHEN</span> <span class="str">'PACKAGING'</span>    <span class="kw">THEN</span> <span class="str">'Packaging'</span>
+         <span class="kw">WHEN</span> <span class="str">'CONSUMABLES'</span>  <span class="kw">THEN</span> <span class="str">'Consumables'</span>
+         <span class="kw">WHEN</span> <span class="str">'SPARE PARTS'</span>  <span class="kw">THEN</span> <span class="str">'Spare parts'</span> <span class="kw">END</span> <span class="kw">AS</span> category,
+       <span class="cm">-- &#x27;₱1,850.00&#x27; stored as text -&gt; 1850.0</span>
+       <span class="kw">CAST</span>(<span class="kw">REPLACE</span>(<span class="kw">REPLACE</span>(unit_cost, <span class="str">'₱'</span>, <span class="str">''</span>), <span class="str">','</span>, <span class="str">''</span>) <span class="kw">AS</span> <span class="kw">REAL</span>) <span class="kw">AS</span> unit_cost,
+       lead_time_days, on_hand_qty, on_order_qty
+<span class="kw">FROM</span> materials_raw;
+
+<span class="cm">-- Step 3b: monthly consumption. Fix codes and months, drop duplicate</span>
+<span class="cm">-- transactions, then net returns against issues.</span>
+<span class="kw">DROP TABLE IF EXISTS</span> consumption;
+<span class="kw">CREATE TABLE</span> consumption <span class="kw">AS</span>
+<span class="kw">WITH</span> fixed <span class="kw">AS</span> (
+  <span class="kw">SELECT</span> txn_id,
+         <span class="kw">UPPER</span>(<span class="kw">TRIM</span>(material_code)) <span class="kw">AS</span> material_code,
+         <span class="kw">CASE</span> <span class="kw">WHEN</span> month <span class="kw">LIKE</span> <span class="str">'___-____'</span>          <span class="cm">-- &#x27;Mar-2025&#x27; -&gt; &#x27;2025-03&#x27;</span>
+              <span class="kw">THEN</span> <span class="kw">substr</span>(month, 5, 4) || <span class="str">'-'</span> ||
+                   printf(<span class="str">'%02d'</span>, (instr(<span class="str">'JanFebMarAprMayJunJulAugSepOctNovDec'</span>, <span class="kw">substr</span>(month, 1, 3)) + 2) / 3)
+              <span class="kw">ELSE</span> month <span class="kw">END</span> <span class="kw">AS</span> month,
+         qty,
+         <span class="kw">ROW_NUMBER</span>() <span class="kw">OVER</span> (<span class="kw">PARTITION BY</span> txn_id <span class="kw">ORDER BY</span> rowid) <span class="kw">AS</span> copy_no
+  <span class="kw">FROM</span> consumption_raw
+)
+<span class="kw">SELECT</span> material_code, month, <span class="kw">SUM</span>(qty) <span class="kw">AS</span> qty     <span class="cm">-- RETURN rows are negative, so SUM = net use</span>
+<span class="kw">FROM</span> fixed
+<span class="kw">WHERE</span> copy_no = 1
+<span class="kw">GROUP BY</span> material_code, month
+<span class="kw">ORDER BY</span> material_code, month;
+
+
+<span class="cm">-- Step 4: stock policy per material, as of month-end 2026-11</span>
+<span class="kw">DROP TABLE IF EXISTS</span> stock_status;
+<span class="kw">CREATE TABLE</span> stock_status <span class="kw">AS</span>
+<span class="kw">WITH</span> last3 <span class="kw">AS</span> (                       <span class="cm">-- average daily use, last 3 months</span>
+  <span class="kw">SELECT</span> material_code, <span class="kw">AVG</span>(qty) / 30.0 <span class="kw">AS</span> daily_use
+  <span class="kw">FROM</span> consumption <span class="kw">WHERE</span> month <span class="kw">BETWEEN</span> <span class="str">'2026-09'</span> <span class="kw">AND</span> <span class="str">'2026-11'</span>
+  <span class="kw">GROUP BY</span> material_code),
+last12 <span class="kw">AS</span> (                           <span class="cm">-- 12-month volume and month-to-month variation</span>
+  <span class="kw">SELECT</span> material_code, <span class="kw">SUM</span>(qty) <span class="kw">AS</span> qty_12m,
+         sqrt((<span class="kw">SUM</span>(qty * qty) - 1.0 * <span class="kw">SUM</span>(qty) * <span class="kw">SUM</span>(qty) / <span class="kw">COUNT</span>(*)) / (<span class="kw">COUNT</span>(*) - 1)) <span class="kw">AS</span> sd_month
+  <span class="kw">FROM</span> consumption <span class="kw">WHERE</span> month <span class="kw">BETWEEN</span> <span class="str">'2025-12'</span> <span class="kw">AND</span> <span class="str">'2026-11'</span>
+  <span class="kw">GROUP BY</span> material_code),
+policy <span class="kw">AS</span> (
+  <span class="kw">SELECT</span> m.*, l3.daily_use, l12.qty_12m,
+         m.unit_cost * l12.qty_12m                              <span class="kw">AS</span> value_12m,
+         l3.daily_use * m.lead_time_days                        <span class="kw">AS</span> lead_time_demand,
+         1.65 * (l12.sd_month / sqrt(30)) * sqrt(m.lead_time_days) <span class="kw">AS</span> safety_stock   <span class="cm">-- 95% service level</span>
+  <span class="kw">FROM</span> materials m <span class="kw">JOIN</span> last3 l3 USING (material_code) <span class="kw">JOIN</span> last12 l12 USING (material_code))
+<span class="kw">SELECT</span> *,
+       lead_time_demand + safety_stock                          <span class="kw">AS</span> reorder_point,
+       lead_time_demand + safety_stock + 60 * daily_use         <span class="kw">AS</span> max_level,
+       on_hand_qty / daily_use                                  <span class="kw">AS</span> days_of_supply,
+       on_hand_qty * unit_cost                                  <span class="kw">AS</span> stock_value,
+       <span class="kw">CASE</span> <span class="kw">WHEN</span> on_hand_qty + on_order_qty &lt; lead_time_demand                      <span class="kw">THEN</span> <span class="str">'Stockout risk'</span>
+            <span class="kw">WHEN</span> on_hand_qty + on_order_qty &lt; lead_time_demand + safety_stock       <span class="kw">THEN</span> <span class="str">'Reorder'</span>
+            <span class="kw">WHEN</span> on_hand_qty &gt; lead_time_demand + safety_stock + 60 * daily_use     <span class="kw">THEN</span> <span class="str">'Overstock'</span>
+            <span class="kw">ELSE</span> <span class="str">'OK'</span> <span class="kw">END</span>                                       <span class="kw">AS</span> status
+<span class="kw">FROM</span> policy;</code></pre></details>
+  </section>
+
+  <section id="analyze">
+    <div class="sec-head"><span class="num">STEP 4</span><h2>Analyze: what happened</h2><span class="type-tag">Descriptive analytics</span></div>
+    <p class="sec-intro">KPI dashboard. The filters change every tile and chart below them. Status uses the targets from Step 1: <span class="status good">On target</span> <span class="status warning">Near target</span> <span class="status critical">Off target</span></p>
+    
+    <div class="filters" role="group" aria-label="Dashboard filters">
+      <label>Category <select id="f-cat"><option value="All">All categories</option></select></label>
+      <span class="scope" id="f-scope"></span>
+    </div>
+    <div class="kpis" id="kpi-tiles"></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="chart-card" style="grid-column:1/-1;">
+        <h4>Monthly consumption value: actual vs forecast</h4><p class="sub">₱ per month. Forecast = average of the previous 3 months. Last point = December forecast.</p>
+        <div class="legend" id="lg-fc"></div>
+        <div class="chart-box"><canvas id="c-fc" role="img" aria-label="Monthly consumption value, actual vs forecast"></canvas></div>
+        <details class="data-table"><summary>Show data</summary><div id="t-fc"></div></details>
+      </div>
+      <div class="chart-card">
+        <h4>Where the money is: ABC classes</h4><p class="sub">12-month consumption value, top 12 materials</p>
+        <div class="legend" id="lg-abc"></div>
+        <div class="chart-box tall"><canvas id="c-abc" role="img" aria-label="12-month consumption value by material"></canvas></div>
+        <details class="data-table"><summary>Show data</summary><div id="t-abc"></div></details>
+      </div>
+      <div class="chart-card">
+        <h4>Order list: below reorder point</h4><p class="sub">Order now. Sorted by days of supply.</p>
+        <div id="t-order"></div>
+        <h4 style="margin-top:16px;">Overstock (above max level)</h4>
+        <div id="t-over"></div>
+      </div>
+    </div>
+    <h3 class="sub">What the dashboard says (as of 30 Nov 2026)</h3>
+    <ul class="insights"><li>Stock is worth <b>₱16.2M</b> and turns <b>5.96×</b> a year, just under the 6× target. Days of supply is 61.</li><li><b>9 materials make up 80% of spend</b> (class A). The top two, Copper wire 0.5mm and Ferrite powder, are 34% on their own.</li><li><b>3 items are at stockout risk</b> and 4 more are below reorder point. Together they are the order list.</li><li><b>5 items are overstocked</b>, some with more than 100 days of supply.</li><li>The forecast follows the trend well overall (87.9% accuracy), but monthly swings are large in small categories.</li></ul>
+  </section>
+
+  <section id="hypotheses">
+    <div class="sec-head"><span class="num">STEP 4B</span><h2>Analyze: why it happened</h2><span class="type-tag">Diagnostic analytics · hypothesis testing</span></div>
+    <p class="sec-intro">Each hypothesis is a belief the team holds today. I tested it with data before changing how we buy. Where a statistical test fits (H4), I used one at 5% significance. Policy questions (H1–H3) are judged against the agreed targets.</p>
+    
+      <article class="hyp glass" id="h1">
+        <div>
+          <p class="hid">H1 · not supported</p>
+          <h3>Our 3-month moving-average forecast is accurate enough (≥ 85%) for every category.</h3>
+          <dl><dt>Why we think so</dt><dd>The planner uses one forecast method for all 30 materials.</dd><dt>Test</dt><dd>Value-weighted forecast accuracy (1 − WMAPE) per category, Jun–Nov 2026, against the 85% target.</dd><dt>Result</dt><dd>Packaging 89.3%; Raw material 89.2%; Consumables 77.0%; Spare parts 56.6%.</dd><dt>Data</dt><dd>30 materials × 6 months of forecasts</dd></dl>
+          <div class="verdict"><span class="status critical">Not supported</span></div>
+          <p class="sowhat"><b>So what:</b> One method does not fit all. I tested 3-, 6- and 12-month averages on the same data. Raw material improves with a 6-month average (90.1%). For the weak categories even the best average stays below 85% (Consumables: 12-month average (78.7%); Spare parts: 12-month average (60.4%)), because their demand is lumpy. <b>Run those on min/max reorder points and judge them by stockouts, not forecast accuracy.</b></p>
+        </div>
+        <div class="chart-card">
+          <h4>Forecast accuracy by category</h4>
+          <p class="sub">3-month moving average. Grey line = 85% target</p>
+          <div class="chart-box short"><canvas id="h1-chart" role="img" aria-label="Forecast accuracy by category"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h1"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h2">
+        <div>
+          <p class="hid">H2 · not supported</p>
+          <h3>Stockout risk is concentrated in high-value A items, so we only need to watch A items.</h3>
+          <dl><dt>Why we think so</dt><dd>The current review only covers A items each week.</dd><dt>Test</dt><dd>Count of items below reorder point by ABC class (as of 30 Nov).</dd><dt>Result</dt><dd>Below reorder point: 2 A, 2 B, 3 C. Items at stockout risk: Flux paste, Ferrite powder, Servo belt.</dd><dt>Data</dt><dd>30 materials, stock snapshot 30 Nov 2026</dd></dl>
+          <div class="verdict"><span class="status critical">Not supported</span></div>
+          <p class="sowhat"><b>So what:</b> Risk sits in every class. C items like spare parts are cheap but have long lead times, and a missing servo belt stops a line just like a missing raw material. <b>Review all classes weekly.</b></p>
+        </div>
+        <div class="chart-card">
+          <h4>Items below reorder point by ABC class</h4>
+          <p class="sub">Count of materials (stockout risk + reorder)</p>
+          <div class="chart-box short"><canvas id="h2-chart" role="img" aria-label="Items below reorder point by ABC class"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h2"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h3">
+        <div>
+          <p class="hid">H3 · supported</p>
+          <h3>We can free cash by cutting overstock, without creating new stockout risk.</h3>
+          <dl><dt>Why we think so</dt><dd>Finance flagged high stock value with low turns.</dd><dt>Test</dt><dd>Stock above the max level (reorder point + 60 days of use), and whether cutting to max level would drop any item below its reorder point.</dd><dt>Result</dt><dd>5 items hold <b>₱771,698</b> above max level. At max level, 0 of them fall below reorder point.</dd><dt>Data</dt><dd>Stock policy table, 30 materials</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> Pause buying these 5 items and let usage bring them down. This frees about <b>₱771,698</b> with no added risk.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Cash above max level</h4>
+          <p class="sub">₱ per overstock item</p>
+          <div class="chart-box short"><canvas id="h3-chart" role="img" aria-label="Cash above max level"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h3"></div></details>
+        </div>
+      </article>
+      <article class="hyp glass" id="h4">
+        <div>
+          <p class="hid">H4 · supported</p>
+          <h3>Demand is growing year over year, so next quarter&#x27;s budget must go up.</h3>
+          <dl><dt>Why we think so</dt><dd>Production volume has been rising since early 2025.</dd><dt>Test</dt><dd>One-sample t-test on each material's volume growth, Jun–Nov 2026 vs Jun–Nov 2025.</dd><dt>Result</dt><dd>Average growth 10.5% per material (95% CI 5.3% to 15.6%), p < 0.001. Spend grew 7.6%.</dd><dt>Data</dt><dd>30 materials, 12 months each</dd></dl>
+          <div class="verdict"><span class="status good">Supported</span></div>
+          <p class="sowhat"><b>So what:</b> Raise the Q1 2027 purchasing budget by about <b>8%</b>. Without the increase, the reorder plan above runs out of money.</p>
+        </div>
+        <div class="chart-card">
+          <h4>Volume growth by category</h4>
+          <p class="sub">Jun–Nov 2026 vs Jun–Nov 2025</p>
+          <div class="chart-box short"><canvas id="h4-chart" role="img" aria-label="Volume growth by category"></canvas></div>
+          <details class="data-table"><summary>Show data</summary><div data-table-for="h4"></div></details>
+        </div>
+      </article>
+  </section>
+
+  
+  <section id="predict">
+    <div class="sec-head"><span class="num">STEP 4C</span><h2>Analyze: what comes next</h2><span class="type-tag">Predictive analytics</span></div>
+    <p class="sec-intro">December 2026 forecast, using the method each category will use from January (see H1).</p>
+    <div class="kpis">
+      <div class="kpi"><div class="label">Forecast December consumption</div><div class="value">₱8.02M</div><div class="target">3-month average, all materials</div></div>
+      <div class="kpi"><div class="label">Orders needed this week</div><div class="value">7 items</div><div class="target">₱4.75M total order value</div></div>
+      <div class="kpi"><div class="label">Ferrite powder runs out in</div><div class="value">24 days</div><div class="target">Lead time is 45 days, so it must be expedited</div></div>
+    </div>
+  </section>
+
+  <section id="report">
+    <div class="sec-head"><span class="num">STEP 5</span><h2>Share: a recurring report, not a one-off</h2></div>
+    <p class="sec-intro">Purchasing and Warehouse get this as a weekly order list and a monthly KPI pack. The Excel Monthly Report rebuilds itself when the month-end stock export is pasted in.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Report</th><th>Department / audience</th><th>Frequency</th><th>Delivered</th><th>What it contains</th></tr></thead><tbody><tr><td><b>Weekly order list</b></td><td>Purchasing</td><td>Weekly</td><td>Monday 9:00 AM</td><td>Items below reorder point, suggested qty and value, items at stockout risk first</td></tr><tr><td><b>Stockout alert</b></td><td>Purchasing + Production Planner</td><td>Daily, only when triggered</td><td>8:00 AM</td><td>Any item whose stock no longer covers its lead time</td></tr><tr><td><b>Monthly inventory KPI pack</b></td><td>Supply Chain Manager + Finance</td><td>Monthly</td><td>2nd working day</td><td>Stock value, turns, days of supply, forecast accuracy, overstock list, actions</td></tr><tr><td><b>Quarterly ABC and policy review</b></td><td>Supply Chain Manager</td><td>Quarterly</td><td>First week of quarter</td><td>Re-run ABC, review lead times, safety stock and forecast method</td></tr></tbody></table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card glass"><h3>Refresh routine (about 15 minutes)</h3><ol class="insights" style="font-size:14px;color:var(--muted);"><li>Load the month's transactions and stock snapshot into <code>consumption_raw</code> and <code>materials_raw</code>.</li><li>Run the cleaning SQL and the stock-policy SQL.</li><li>In Excel, paste the new data and set the report month on the Monthly Report sheet.</li><li><b>All validation checks must PASS.</b> A missing month or an orphan code stops the report.</li><li>Send the order list to Purchasing first, then the KPI pack.</li></ol></div>
+      <div class="card glass"><h3>Why it is repeatable</h3><p>The same cleaning SQL, KPI queries and Excel formulas run every period. Nothing is retyped, so this month's numbers are calculated exactly like last month's, and the validation checks catch a bad export before anyone sees it.</p></div>
+    </div>
+  </section>
+
+  <section id="sql">
+    <div class="sec-head"><span class="num">STEP 5B</span><h2>Share: run the SQL yourself</h2></div>
+    <p class="sec-intro">Every number on this page comes from a SQL query on the project database. Pick a query, edit it if you want, and run it. It runs on the real SQLite file in your browser.</p>
+    <div class="sql-lab glass" data-db="files/inventory.db">
+      <div class="row">
+        <label for="sql-preset" style="font-weight:700;font-size:13px;">Query</label>
+        <select id="sql-preset"></select>
+        <button type="button" class="pill-btn" data-run>Run query</button>
+      </div>
+      <textarea spellcheck="false" aria-label="SQL query"></textarea>
+      <p class="msg" aria-live="polite">Tables: materials, consumption, stock_status (clean) · materials_raw, consumption_raw (raw)</p>
+      <div class="result"></div>
+    </div>
+  </section>
+
+  <section id="act">
+    <div class="sec-head"><span class="num">STEP 6</span><h2>Act: the decision</h2><span class="type-tag">Prescriptive analytics</span></div>
+    <p class="sec-intro">Each action has an owner, a due date and the KPI that will show it worked. Next month's report checks them.</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Action</th><th>Owner</th><th>Due</th><th>Expected impact</th><th>KPI to track it</th></tr></thead><tbody><tr><td><b>Place the 7 orders on the order list (incl. 3 at stockout risk)</b></td><td>Purchasing Lead</td><td>4 Dec 2026</td><td>₱4,747,991 of orders prevents line stoppages</td><td>Items at stockout risk = 0</td></tr><tr><td><b>Expedite Ferrite powder (A item, 45-day lead time): split delivery or air freight</b></td><td>Purchasing Lead</td><td>7 Dec 2026</td><td>Protects the top-2 material by value</td><td>Ferrite days of supply ≥ lead time</td></tr><tr><td><b>Freeze purchases of the 5 overstock items until they fall to max level</b></td><td>Warehouse Supervisor + Finance</td><td>Starting now</td><td>Frees about ₱771,698 of cash</td><td>Inventory turns ≥ 6</td></tr><tr><td><b>Forecast by category: 6-month average for raw material, 3-month for packaging; move consumables and spare parts to min/max reorder points</b></td><td>Material Planner</td><td>31 Jan 2027</td><td>Raw material accuracy +0.9 pt; lumpy items stop depending on a forecast that can&#x27;t reach 85%</td><td>Accuracy (raw, packaging); stockouts (consumables, spares)</td></tr><tr><td><b>Review reorder status for ALL classes weekly, not only A items</b></td><td>Purchasing Lead</td><td>Weekly</td><td>Catches C-item stockouts (spare parts) early</td><td>Items at stockout risk = 0</td></tr><tr><td><b>Raise the Q1 2027 purchasing budget for volume growth (~8% YoY)</b></td><td>Supply Chain Manager</td><td>15 Dec 2026</td><td>Budget matches real demand</td><td>Budget vs actual spend</td></tr></tbody></table></div>
+  </section>
+
+  <section id="validate">
+    <div class="sec-head"><span class="num">STEP 7</span><h2>Validate: accountability for the numbers</h2></div>
+    <p class="sec-intro">A decision is only as good as the numbers behind it. These checks run in SQL and again as live formulas in the Excel workbook. <b>8 of 8 checks pass.</b></p>
+    <div class="tbl-wrap"><table><thead><tr><th>Check</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody><tr><td>Raw transactions reconcile: raw rows − duplicates − return rows = one issue row per material-month</td><td>690</td><td>711 − 9 − 12 = 690</td><td><span class="status good">PASS</span></td></tr><tr><td>Every material has all 23 months (Jan 2025 – Nov 2026)</td><td>30 × 23 = 690 rows</td><td>690 rows</td><td><span class="status good">PASS</span></td></tr><tr><td>Net monthly consumption matches the warehouse system&#x27;s monthly issue report</td><td>690 of 690 match</td><td>690 of 690 match</td><td><span class="status good">PASS</span></td></tr><tr><td>No consumption code missing from the material master (orphans)</td><td>0</td><td>0</td><td><span class="status good">PASS</span></td></tr><tr><td>No negative net consumption after netting returns</td><td>0</td><td>0</td><td><span class="status good">PASS</span></td></tr><tr><td>Every unit cost converted to a number above zero</td><td>30 of 30</td><td>30 of 30</td><td><span class="status good">PASS</span></td></tr><tr><td>Every material gets exactly one ABC class</td><td>30 materials</td><td>30 materials</td><td><span class="status good">PASS</span></td></tr><tr><td>Forecast accuracy: SQL window query = independent recalculation = Excel formula</td><td>87.9%</td><td>87.9%</td><td><span class="status good">PASS</span></td></tr></tbody></table></div>
+    <div class="grid-2" style="margin-top:20px;">
+      <div class="card glass"><h3>Assumptions and limitations</h3><ul class="insights" style="font-size:14px;color:var(--muted);"><li>Daily use = average of the last 3 months ÷ 30. Safety stock uses a 95% service level (z = 1.65).</li><li>Max level = reorder point + 60 days of use. This is a policy choice, so Finance should confirm it.</li><li>Lead times are the supplier's quoted times. If real lead times are longer, risk is understated.</li><li>The H4 t-test treats materials as independent. Some materials share demand drivers, so the CI is approximate.</li><li>Simulated data built for this portfolio.</li></ul></div>
+      <div class="card glass"><h3>Sign-off</h3><div class="sign"><div><b>Prepared by</b>Robin Sedaya, Data Analyst</div><div><b>Data as of</b>30 Nov 2026</div><div><b>Version</b>1.0</div><div><b>Checks</b>8 of 8 pass</div><div><b>Next review</b>Weekly order list, monthly KPI pack</div></div></div>
+    </div>
+  </section>
+
+  <section id="downloads">
+    <div class="sec-head"><h2>Downloads</h2></div>
+    <p class="sec-intro">Everything needed to reproduce the analysis.</p>
+    <div class="dl-grid"><a class="dl glass" href="files/inventory_kpi.xlsx" download><span class="ext">XLSX</span><span><b>Excel workbook</b><span>Stock policy, monthly report, tests and checks as formulas</span></span></a><a class="dl glass" href="files/inventory_queries.sql" download><span class="ext">SQL</span><span><b>All SQL queries</b><span>Cleaning, stock policy, KPIs, tests</span></span></a><a class="dl glass" href="files/inventory.db" download><span class="ext">DB</span><span><b>SQLite database</b><span>Raw and clean tables</span></span></a><a class="dl glass" href="files/inventory_consumption_raw.csv" download><span class="ext">CSV</span><span><b>Raw transactions</b><span>711 rows, before cleaning</span></span></a><a class="dl glass" href="files/inventory_consumption_clean.csv" download><span class="ext">CSV</span><span><b>Clean consumption</b><span>690 material-months</span></span></a><a class="dl glass" href="files/inventory_materials_clean.csv" download><span class="ext">CSV</span><span><b>Clean material master</b><span>30 materials</span></span></a></div>
+  </section>
+</main>
+
+<footer>
+  <div class="next-links"><a class="pill-btn light" href="production-kpi.html">← Production KPI</a><a class="pill-btn light" href="content-kpi.html">Next: Content KPI →</a><a class="pill-btn" href="../index.html#contacts">Hire me</a></div>
+  <p>© 2026 Robin Cornelio Sedaya · Data Analyst · Sample project with simulated data.</p>
+</footer>
+
+<script id="sql-presets" type="application/json">[{"title": "Headline inventory KPIs", "sql": "-- Headline inventory KPIs (as of 30 Nov 2026)\nSELECT ROUND(SUM(stock_value))                               AS stock_value_php,\n       ROUND(SUM(value_12m) / SUM(stock_value), 2)            AS inventory_turns,\n       ROUND(SUM(stock_value) / (SUM(value_12m) / 365.0), 1)  AS days_of_supply,\n       SUM(status = 'Stockout risk')                          AS items_stockout_risk,\n       SUM(status = 'Reorder')                                AS items_to_reorder,\n       SUM(status = 'Overstock')                              AS items_overstock\nFROM stock_status;"}, {"title": "Stock status and order quantities", "sql": "-- Stock status per material (as of 30 Nov 2026), worst first\nSELECT material_code, description, category,\n       ROUND(days_of_supply)  AS days_of_supply,\n       lead_time_days,\n       ROUND(reorder_point)   AS reorder_point,\n       on_hand_qty, on_order_qty, status,\n       CASE WHEN status IN ('Stockout risk', 'Reorder')\n            THEN CAST(ceil(reorder_point + 30 * daily_use - on_hand_qty - on_order_qty) AS INTEGER) ELSE 0 END AS order_qty\nFROM stock_status\nORDER BY CASE status WHEN 'Stockout risk' THEN 1 WHEN 'Reorder' THEN 2 WHEN 'Overstock' THEN 3 ELSE 4 END, days_of_supply;"}, {"title": "ABC classification", "sql": "-- ABC classification: A = first 80% of 12-month value, B = next 15%, C = last 5%\nWITH ranked AS (\n  SELECT material_code, description, value_12m,\n         SUM(value_12m) OVER (ORDER BY value_12m DESC ROWS UNBOUNDED PRECEDING) - value_12m AS value_before,\n         SUM(value_12m) OVER () AS total_value\n  FROM stock_status)\nSELECT material_code, description, ROUND(value_12m) AS value_12m_php,\n       ROUND(100.0 * (value_before + value_12m) / total_value, 1) AS cumulative_pct,\n       CASE WHEN value_before < 0.80 * total_value THEN 'A'\n            WHEN value_before < 0.95 * total_value THEN 'B' ELSE 'C' END AS abc_class\nFROM ranked\nORDER BY value_12m DESC;"}, {"title": "H1: forecast accuracy by category", "sql": "-- Forecast accuracy of a 3-month moving average, last 6 months, by category\nWITH f AS (\n  SELECT c.material_code, c.month, c.qty,\n         AVG(c.qty) OVER w AS forecast, COUNT(*) OVER w AS n_hist\n  FROM consumption c\n  WINDOW w AS (PARTITION BY c.material_code ORDER BY c.month ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING))\nSELECT m.category,\n       ROUND(100 * (1 - SUM(ABS(f.qty - f.forecast) * m.unit_cost) / SUM(f.qty * m.unit_cost)), 1) AS forecast_accuracy_pct\nFROM f JOIN materials m USING (material_code)\nWHERE f.month BETWEEN '2026-06' AND '2026-11' AND f.n_hist = 3\nGROUP BY m.category\nORDER BY forecast_accuracy_pct DESC;"}, {"title": "H3: cash tied up in overstock", "sql": "-- H3: cash tied up above the maximum stock level\nSELECT material_code, description,\n       ROUND(on_hand_qty - max_level)               AS excess_qty,\n       ROUND((on_hand_qty - max_level) * unit_cost) AS excess_value_php,\n       ROUND(days_of_supply)                        AS days_of_supply\nFROM stock_status\nWHERE status = 'Overstock'\nORDER BY excess_value_php DESC;"}, {"title": "H4: year-over-year growth", "sql": "-- H4: year-over-year growth per material (Jun-Nov 2026 vs Jun-Nov 2025)\nSELECT material_code,\n       SUM(CASE WHEN month BETWEEN '2025-06' AND '2025-11' THEN qty END) AS qty_2025,\n       SUM(CASE WHEN month BETWEEN '2026-06' AND '2026-11' THEN qty END) AS qty_2026,\n       ROUND(100.0 * SUM(CASE WHEN month BETWEEN '2026-06' AND '2026-11' THEN qty END)\n                   / SUM(CASE WHEN month BETWEEN '2025-06' AND '2025-11' THEN qty END) - 100, 1) AS growth_pct\nFROM consumption\nGROUP BY material_code\nORDER BY growth_pct DESC;"}, {"title": "Validation: raw vs clean", "sql": "-- Validation: reconcile raw transactions to clean monthly rows\nSELECT (SELECT COUNT(*) FROM consumption_raw)                          AS raw_rows,\n       (SELECT COUNT(*) - COUNT(DISTINCT txn_id) FROM consumption_raw) AS duplicate_rows,\n       (SELECT COUNT(*) FROM consumption_raw WHERE txn_type = 'RETURN') AS return_rows,\n       (SELECT COUNT(*) FROM consumption)                              AS clean_rows,\n       (SELECT COUNT(*) FROM consumption c LEFT JOIN materials m USING (material_code)\n         WHERE m.material_code IS NULL)                                AS orphan_codes,\n       (SELECT COUNT(*) FROM consumption WHERE qty < 0)                AS negative_months;"}, {"title": "Raw data problems (before cleaning)", "sql": "-- Peek at the messy raw transactions\nSELECT * FROM consumption_raw\nWHERE material_code <> UPPER(TRIM(material_code)) OR month LIKE '___-____' OR txn_type = 'RETURN'\n   OR txn_id IN (SELECT txn_id FROM consumption_raw GROUP BY txn_id HAVING COUNT(*) > 1)\nLIMIT 60;"}]</script>
+<script>window.CASE = {"months":["2025-01","2025-02","2025-03","2025-04","2025-05","2025-06","2025-07","2025-08","2025-09","2025-10","2025-11","2025-12","2026-01","2026-02","2026-03","2026-04","2026-05","2026-06","2026-07","2026-08","2026-09","2026-10","2026-11"],"monthLabels":["Jan 25","Feb 25","Mar 25","Apr 25","May 25","Jun 25","Jul 25","Aug 25","Sep 25","Oct 25","Nov 25","Dec 25","Jan 26","Feb 26","Mar 26","Apr 26","May 26","Jun 26","Jul 26","Aug 26","Sep 26","Oct 26","Nov 26"],"cats":["Raw material","Packaging","Consumables","Spare parts"],"series":{"All":{"actual":[6806499,6719092,7392184,7590372,7941078,8026386,7893724,7799503,7831556,7566141,7029567,7033230,7256822,7650643,7639929,8593688,8752778,8459423,8702662,8441295,8491434,7714553,7858307],"forecast":[null,null,null,6972592,7233883,7641211,7852612,7953729,7906538,7841595,7732400,7475755,7209646,7106540,7313565,7515798,7961420,8328798,8601963,8638288,8534460,8545130,8215761],"err":[null,null,null,964950,810569,935030,800559,1023492,807593,626778,945158,943524,676307,765253,579403,1257171,1256122,1066919,857094,1107845,1093726,940111,943402]},"Raw material":{"actual":[5604329,5374089,5993019,6295875,6530993,6614579,6393410,6392369,6492693,6252395,5731414,5777189,5912283,6175146,6161778,7128801,7130095,6751467,7041591,6945577,6827374,6320836,6483339],"forecast":[null,null,null,5657146,5887661,6273296,6480482,6512994,6466786,6426157,6379152,6158834,5920333,5806962,5954873,6083069,6488575,6806891,7003454,6974384,6912878,6938180,6697929],"err":[null,null,null,713228,643332,684516,576988,751555,585173,455636,717783,704695,467667,519534,324425,1067653,951134,786674,577009,830334,848102,655141,671181]},"Packaging":{"actual":[715725,755103,790030,818547,797829,818167,904369,794954,789974,773501,695028,753367,747674,899232,866106,893417,909968,985221,920632,880144,935805,830127,894698],"forecast":[null,null,null,753619,787893,802136,811514,840122,839163,829766,786143,752834,740632,732023,800091,837671,886252,889830,929535,938607,928665,912193,882025],"err":[null,null,null,116725,66597,132563,92855,154904,120375,87269,91115,120601,121270,174489,116897,72560,168532,105444,79151,113990,116649,112904,56294]},"Consumables":{"actual":[369725,436960,476235,397950,441815,461960,467025,482280,430790,426845,470865,401615,451405,455705,468125,450170,552735,580095,534640,474255,538835,478170,404550],"forecast":[null,null,null,427640,437048,438667,433908,456933,470422,460032,446638,442833,433108,441295,436242,458412,458000,490343,527667,555823,529663,515910,497087],"err":[null,null,null,78810,51480,75250,118903,72453,63645,59367,100200,58022,52123,52530,93840,79478,105068,115362,128640,130168,93342,77560,146527]},"Spare parts":{"actual":[116720,152940,132900,78000,170440,131680,128920,129900,118100,113400,132260,101060,145460,120560,143920,121300,159980,142640,205800,141320,189420,85420,75720],"forecast":[null,null,null,134187,121280,127113,126707,143680,130167,125640,120467,121253,115573,126260,122360,136647,128593,141733,141307,169473,163253,178847,138720],"err":[null,null,null,56187,49160,42700,11813,44580,38400,24507,36060,60207,35247,18700,44240,37480,31387,59440,72293,33353,35633,94507,69400]}},"items":[["CN-1019","Cutting oil (L)","Consumables","B",340.0,14,637,0,42.0,340.0,1250.0,"OK",0,0.0,216580.0,1978120.0],["CN-1020","Cleaning solvent IPA (L)","Consumables","B",165.0,7,106,35,5.0,269.0,1457.0,"Reorder",723,119295.0,17490.0,1207470.0],["CN-1021","Nitrile gloves (box)","Consumables","C",290.0,7,134,0,20.0,72.0,480.0,"OK",0,0.0,38860.0,707600.0],["CN-1022","Grinding wheel (pc)","Consumables","C",1250.0,14,242,0,156.0,35.0,128.0,"Overstock",0,0.0,302500.0,691250.0],["CN-1023","Flux paste (kg)","Consumables","C",2100.0,14,6,0,7.0,15.0,65.0,"Stockout risk",35,73500.0,12600.0,585900.0],["CN-1024","Wiping cloth (pack)","Consumables","C",95.0,7,325,326,30.0,112.0,763.0,"OK",0,0.0,30875.0,368220.0],["CN-1025","Mold release spray (can)","Consumables","C",410.0,14,97,0,57.0,36.0,138.0,"OK",0,0.0,39770.0,251740.0],["PK-1011","Carton box M (pc)","Packaging","B",28.0,14,2979,874,12.0,4545.0,19524.0,"Reorder",8182,229096.0,83412.0,2593528.0],["PK-1012","Carton box L (pc)","Packaging","B",42.0,14,2432,0,28.0,1552.0,6856.0,"OK",0,0.0,102144.0,1416618.0],["PK-1013","Antistatic bag (pc)","Packaging","B",3.6,21,58261,0,32.0,50588.0,159264.0,"OK",0,0.0,209740.0,2164144.0],["PK-1014","PET tray 20-cell (pc)","Packaging","B",12.5,21,18850,9018,63.0,8041.0,26077.0,"OK",0,0.0,235625.0,1475738.0],["PK-1015","Bubble wrap (roll)","Packaging","C",520.0,7,230,0,103.0,27.0,161.0,"Overstock",0,0.0,119600.0,451880.0],["PK-1016","Pallet wrap film (roll)","Packaging","B",380.0,7,375,0,59.0,64.0,447.0,"OK",0,0.0,142500.0,790780.0],["PK-1017","Label sticker (roll)","Packaging","B",260.0,14,394,0,50.0,148.0,622.0,"OK",0,0.0,102440.0,713960.0],["PK-1018","Desiccant pack (pc)","Packaging","B",1.9,14,232836,0,150.0,31174.0,124120.0,"Overstock",0,0.0,442388.0,909743.0],["RM-1001","Copper wire 0.5mm (kg)","Raw material","A",620.0,30,1771,541,25.0,2589.0,6916.0,"Reorder",2441,1513420.0,1098020.0,16722640.0],["RM-1002","Ferrite powder (kg)","Raw material","A",210.0,45,5312,0,24.0,11589.0,25078.0,"Stockout risk",13022,2734620.0,1115520.0,16234050.0],["RM-1003","PBT resin (kg)","Raw material","A",185.0,30,9832,0,77.0,4605.0,12280.0,"OK",0,0.0,1818920.0,9480510.0],["RM-1004","Epoxy adhesive (kg)","Raw material","A",950.0,21,784,299,79.0,266.0,864.0,"OK",0,0.0,744800.0,3415250.0],["RM-1005","Steel shaft 6mm (pc)","Raw material","A",9.5,45,208615,0,100.0,107189.0,231843.0,"OK",0,0.0,1981842.0,6782782.0],["RM-1006","Neodymium magnet blank (pc)","Raw material","A",38.0,60,127498,0,112.0,80055.0,148494.0,"OK",0,0.0,4844924.0,15251870.0],["RM-1007","Insulation tape (roll)","Raw material","B",145.0,21,4370,0,164.0,752.0,2346.0,"Overstock",0,0.0,633650.0,1363725.0],["RM-1008","Solder alloy (kg)","Raw material","A",1850.0,30,378,0,70.0,186.0,509.0,"OK",0,0.0,699300.0,3711100.0],["RM-1009","Bobbin PA66 (pc)","Raw material","A",4.2,30,117960,61392,58.0,72136.0,194920.0,"OK",0,0.0,495432.0,3096807.0],["RM-1010","Terminal pin (pc)","Raw material","A",0.85,21,253427,0,28.0,224536.0,761745.0,"OK",0,0.0,215413.0,2596742.0],["SP-1026","Mold heater band (pc)","Spare parts","C",4800.0,60,45,0,270.0,16.0,26.0,"Overstock",0,0.0,216000.0,379200.0],["SP-1027","Winding nozzle (pc)","Spare parts","C",2600.0,45,55,0,103.0,38.0,70.0,"OK",0,0.0,143000.0,566800.0],["SP-1028","Servo belt (pc)","Spare parts","C",3900.0,60,4,0,28.0,16.0,24.0,"Stockout risk",16,62400.0,15600.0,269100.0],["SP-1029","Vacuum pad (pc)","Spare parts","C",180.0,30,58,17,26.0,94.0,229.0,"Reorder",87,15660.0,10440.0,132300.0],["SP-1030","Proximity sensor (pc)","Spare parts","C",2300.0,45,29,0,90.0,24.0,43.0,"OK",0,0.0,66700.0,285200.0]],"icols":["material_code","description","category","abc_class","unit_cost","lead_time_days","on_hand_qty","on_order_qty","days_of_supply","reorder_point","max_level","status","order_qty","order_value","stock_value","value_12m"],"decForecast":{"All":8021431,"Raw material":6543850,"Packaging":886877,"Consumables":473852,"Spare parts":116853},"hyp":[{"kind":"bars","id":"h1","labels":["Consumables","Packaging","Raw material","Spare parts"],"values":[0.7703,0.8927,0.8918,0.5661],"target":0.85,"fmt":"pct1","label":"Forecast accuracy (3-month average)","min":0,"max":1},{"kind":"bars","id":"h2","labels":["A items","B items","C items"],"values":[2,2,3],"fmt":"num0","label":"Items below reorder point","min":0},{"kind":"bars","id":"h3","labels":["Insulation tape (roll)","Desiccant pack (pc)","Grinding wheel (pc)","Mold heater band (pc)","Bubble wrap (roll)"],"values":[293463.0,206561.0,142363.0,93213.0,36098.0],"fmt":"php","label":"Cash above max level (\u20b1)","horizontal":true,"min":0},{"kind":"bars","id":"h4","labels":["Raw material","Packaging","Consumables","Spare parts"],"values":[0.1193,0.1949,0.0697,0.0451],"fmt":"pct1","label":"Volume growth Jun\u2013Nov, 2026 vs 2025","min":0}]};</script>
+<script src="assets/chart.umd.min.js"></script>
+<script src="assets/sql-wasm.js"></script>
+<script src="assets/da.js"></script>
+<script>
+
+(function(){
+  const F = { pct1:(v)=>DA.pct(v,1), pct2:(v)=>DA.pct(v,2), num0:(v)=>DA.num(v,0), num1:(v)=>DA.num(v,1), php:(v)=>DA.php(v) };
+  DA.onRender(() => {
+    (CASE.hyp || []).forEach((h) => {
+      const fmt = F[h.fmt];
+      if (h.kind === 'bars') {
+        const ds = [DA.barDataset(h.label, h.values, DA.css('--series-1'))];
+        if (h.target != null) ds.push(DA.targetDataset('Target', h.target, h.values.length));
+        DA.chart(h.id + '-chart', 'bar', { labels: h.labels, datasets: ds }, { fmt, min: h.min, max: h.max, mode: 'index', indexAxis: h.horizontal ? 'y' : 'x' });
+        const host = document.querySelector('[data-table-for="' + h.id + '"]');
+        if (host && !host.dataset.done) {
+          DA.table(host, [{ label: 'Group', key: 0 }, { label: h.label, value: (r) => fmt(r[1]), num: true }], h.labels.map((l, i) => [l, h.values[i]]));
+          host.dataset.done = '1';
+        }
+        return;
+      }
+      const ciDs = DA.barDataset('95% confidence interval', h.means.map((m, i) => [m - h.ci[i], m + h.ci[i]]), DA.alpha(DA.css('--series-1'), 0.32),
+        { borderSkipped: false, borderRadius: 6, maxBarThickness: 16 });
+      const meanDs = DA.lineDataset('Mean', h.means, DA.css('--series-1'), { showLine: false, pointRadius: 6, pointHoverRadius: 7,
+        pointBorderColor: DA.css('--surface-1'), pointBorderWidth: 2, pointHitRadius: 14 });
+      DA.chart(h.id + '-chart', 'bar', { labels: h.labels, datasets: [ciDs, meanDs] }, { fmt, min: h.min, max: h.max, beginAtZero: false,
+        extra: (o) => { o.scales.y.ticks.stepSize = h.step; o.plugins.tooltip.callbacks.label = (c) => c.datasetIndex === 0
+          ? ' 95% CI ' + fmt(c.raw[0]) + ' – ' + fmt(c.raw[1]) : ' Mean ' + fmt(c.raw) + '  (n = ' + DA.num(h.n[c.dataIndex]) + ')'; } });
+      const host = document.querySelector('[data-table-for="' + h.id + '"]');
+      if (host && !host.dataset.done) {
+        DA.table(host, [{ label: 'Group', key: 0 }, { label: 'Mean', value: (r) => fmt(r[1]), num: true },
+          { label: '95% CI', value: (r) => fmt(r[1] - r[2]) + ' – ' + fmt(r[1] + r[2]), num: true }, { label: 'n', value: (r) => DA.num(r[3]), num: true }],
+          h.labels.map((l, i) => [l, h.means[i], h.ci[i], h.n[i]]));
+        host.dataset.done = '1';
+      }
+    });
+  });
+})();
+
+
+(function(){
+  const C = CASE, ix = Object.fromEntries(C.icols.map((c, i) => [c, i]));
+  const fc = document.getElementById('f-cat');
+  C.cats.forEach((c) => { const o = document.createElement('option'); o.value = c; o.textContent = c; fc.appendChild(o); });
+  const STATUS = { 'Stockout risk': { cls: 'critical', label: 'Stockout risk' }, 'Reorder': { cls: 'warning', label: 'Reorder' }, 'Overstock': { cls: 'serious', label: 'Overstock' }, 'OK': { cls: 'good', label: 'OK' } };
+  const TILES = [
+    { k: 'sv', label: 'Stock value', fmt: (v) => DA.php(v), hero: true, t: 'As of 30 Nov 2026' },
+    { k: 'turns', label: 'Inventory turns (12 mo)', fmt: (v) => v.toFixed(2) + '×', target: 6, hib: true, band: 0.5, t: 'Target ≥ 6× per year' },
+    { k: 'dos', label: 'Days of supply', fmt: (v) => DA.num(v, 0) + ' days', target: 60, hib: false, band: 5, t: 'Target ≤ 60 days' },
+    { k: 'fa', label: 'Forecast accuracy (6 mo)', fmt: (v) => DA.pct(v, 1), target: 0.85, hib: true, band: 0.03, t: 'Target ≥ 85%', delta: true },
+    { k: 'risk', label: 'Items at stockout risk', fmt: (v) => DA.num(v), target: 0, hib: false, band: 0, t: 'Target 0' },
+  ];
+  const host = document.getElementById('kpi-tiles');
+  TILES.forEach((t) => { const d = document.createElement('div'); d.className = 'kpi' + (t.hero ? ' hero-kpi' : '');
+    d.innerHTML = '<div class="label"></div><div class="value"></div><div class="delta"></div><div class="target"></div><span></span>';
+    d.querySelector('.label').textContent = t.label; d.querySelector('.target').textContent = t.t; t.el = d; host.appendChild(d); });
+  const acc = (s, from, to) => { let e = 0, a = 0; for (let i = from; i <= to; i++) { if (s.err[i] == null) continue; e += s.err[i]; a += s.actual[i]; } return 1 - e / a; };
+  function render() {
+    const cat = fc.value, items = C.items.filter((r) => cat === 'All' || r[ix.category] === cat), s = C.series[cat];
+    const sv = items.reduce((a, r) => a + r[ix.stock_value], 0), v12 = items.reduce((a, r) => a + r[ix.value_12m], 0), n = C.months.length;
+    const k = { sv, turns: v12 / sv, dos: sv / (v12 / 365), fa: acc(s, n - 6, n - 1), risk: items.filter((r) => r[ix.status] === 'Stockout risk').length };
+    const kPrev = { fa: acc(s, n - 7, n - 2) };
+    document.getElementById('f-scope').textContent = (cat === 'All' ? 'All categories' : cat) + ' · ' + items.length + ' materials';
+    TILES.forEach((t) => { t.el.querySelector('.value').textContent = t.fmt(k[t.k]);
+      DA.delta(t.el.querySelector('.delta'), k[t.k], t.delta ? kPrev[t.k] : null, true, 'pts', 'Oct');
+      const sp = t.el.querySelector('span'); if (t.target != null) DA.setStatus(sp, DA.rag(k[t.k], t.target, t.hib, t.band)); else { sp.className = ''; sp.textContent = ''; } });
+    // forecast chart (from Apr 2025, first month with a 3-month history)
+    const start = 3, labels = C.monthLabels.slice(start).concat(['Dec 26 (fc)']);
+    const act = s.actual.slice(start).concat([null]), fcv = s.forecast.slice(start).concat([C.decForecast[cat]]);
+    DA.chart('c-fc', 'line', { labels, datasets: [DA.lineDataset('Actual', act, DA.css('--series-1')), DA.lineDataset('Forecast (3-mo avg)', fcv, DA.css('--series-2'))] },
+      { fmt: (v) => DA.php(v), tickFmt: (v) => DA.php(v) });
+    DA.legend(document.getElementById('lg-fc'), [{ label: 'Actual', color: DA.css('--series-1'), line: true }, { label: 'Forecast (3-month average)', color: DA.css('--series-2'), line: true }]);
+    DA.table(document.getElementById('t-fc'), [{ label: 'Month', key: 0 }, { label: 'Actual', value: (r) => r[1] == null ? '–' : DA.php(r[1]), num: true }, { label: 'Forecast', value: (r) => r[2] == null ? '–' : DA.php(r[2]), num: true }],
+      labels.map((l, i) => [l, act[i], fcv[i]]));
+    // ABC
+    const top = items.slice().sort((a, b) => b[ix.value_12m] - a[ix.value_12m]).slice(0, 12);
+    const clsColor = { A: DA.css('--seq-1'), B: DA.css('--seq-2'), C: DA.css('--seq-3') };
+    DA.chart('c-abc', 'bar', { labels: top.map((r) => r[ix.description].replace(/ \(.*\)/, '')), datasets: [DA.barDataset('12-month value', top.map((r) => r[ix.value_12m]), top.map((r) => clsColor[r[ix.abc_class]]))] },
+      { indexAxis: 'y', fmt: (v) => DA.php(v), mode: 'nearest', intersect: true, extra: (o) => { o.plugins.tooltip.callbacks.label = (c) => ' ' + DA.php(c.raw) + '  class ' + top[c.dataIndex][ix.abc_class]; } });
+    DA.legend(document.getElementById('lg-abc'), [{ label: 'A: top 80% of value', color: clsColor.A }, { label: 'B: next 15%', color: clsColor.B }, { label: 'C: last 5%', color: clsColor.C }]);
+    DA.table(document.getElementById('t-abc'), [{ label: 'Material', value: (r) => r[ix.description] }, { label: 'Class', value: (r) => r[ix.abc_class] }, { label: '12-month value', value: (r) => DA.php(r[ix.value_12m]), num: true }],
+      items.slice().sort((a, b) => b[ix.value_12m] - a[ix.value_12m]));
+    // order list + overstock
+    const ord = items.filter((r) => r[ix.order_qty] > 0).sort((a, b) => a[ix.days_of_supply] - b[ix.days_of_supply]);
+    DA.table(document.getElementById('t-order'), [{ label: 'Material', value: (r) => r[ix.description] }, { label: 'Status', status: true, value: (r) => STATUS[r[ix.status]] },
+      { label: 'Days left', value: (r) => DA.num(r[ix.days_of_supply]), num: true }, { label: 'Lead time', value: (r) => r[ix.lead_time_days] + ' d', num: true },
+      { label: 'Order qty', value: (r) => DA.num(r[ix.order_qty]), num: true }], ord.length ? ord : []);
+    if (!ord.length) document.getElementById('t-order').textContent = 'Nothing to order in this category.';
+    const ov = items.filter((r) => r[ix.status] === 'Overstock');
+    DA.table(document.getElementById('t-over'), [{ label: 'Material', value: (r) => r[ix.description] }, { label: 'Days of supply', value: (r) => DA.num(r[ix.days_of_supply]), num: true },
+      { label: 'Cash above max', value: (r) => DA.php((r[ix.on_hand_qty] - r[ix.max_level]) * r[ix.unit_cost]), num: true }], ov);
+    if (!ov.length) document.getElementById('t-over').textContent = 'No overstock in this category.';
+  }
+  fc.addEventListener('change', render); DA.onRender(render);
+})();
+
+DA.sqlLab(document.querySelector('.sql-lab'));
+</script>
+</body>
+</html>
