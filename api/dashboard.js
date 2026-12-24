@@ -15,8 +15,8 @@ const CALENDARS = {
   ruben: "c9c53df0-4dfa-4abb-9a43-668de0f6a91a",  // Daily Content Calendar - Ruben
   one: "fe34fcce-253c-4e3e-bc26-2542524f9e17"     // Daily Content Calendar - The One Minute
 };
-// Windsor account numbers of the newer YouTube channels (Cozy Little World, The One Minute, Ikaw?).
-const NEW_YT_ACCOUNTS = "87081,87083,87089";
+// Channels left out of the "top videos" list. Filtering by name keeps working when
+// the Windsor.ai account changes (account numbers differ per Windsor account).
 const OLD_YT_CHANNELS = ["Robin Diaries"];
 const CACHE_MS = 2 * 60 * 1000;      // reuse a result for 2 minutes
 const FORCE_MIN_MS = 30 * 1000;      // "Refresh now" can force a new pull every 30 seconds at most
@@ -110,9 +110,8 @@ async function pull() {
     keys.forEach((k, i) => res[i].status === "fulfilled" ? (ok[k] = res[i].value) : errs.push(res[i].reason));
     return { ok, err: errs[0] || null };
   };
-  const ytVideos = YT(["account_name", "video_title", "video_view_count", "published_at", "videourl"], "last_30dT", { select_accounts: NEW_YT_ACCOUNTS })
-    .catch(() => YT(["account_name", "video_title", "video_view_count", "published_at", "videourl"], "last_30dT")
-      .then(rows => rows.filter(r => !OLD_YT_CHANNELS.includes(r.account_name))));
+  const ytVideos = YT(["account_name", "video_title", "video_view_count", "published_at", "videourl"], "last_30dT")
+    .then(rows => rows.filter(r => !OLD_YT_CHANNELS.includes(r.account_name)));
 
   const [social, top, ed] = await Promise.all([
     settle({
