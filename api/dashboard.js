@@ -129,8 +129,8 @@ async function pull() {
   ]);
   return {
     at: Date.now(), today,
-    social: social.err ? null : social.ok, socialError: social.err ? plainError(social.err) : null,
-    top: top.err ? null : top.ok, topError: top.err ? plainError(top.err) : null,
+    social: Object.keys(social.ok).length ? social.ok : null, socialError: social.err ? plainError(social.err) : null,
+    top: Object.keys(top.ok).length ? top.ok : null, topError: top.err ? plainError(top.err) : null,
     ed: ed.err ? null : ed.ok, edError: ed.err ? plainError(ed.err) : null
   };
 }
